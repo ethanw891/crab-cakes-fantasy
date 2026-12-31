@@ -261,7 +261,7 @@ export default async req => {
     const ok = id => x.list.some(l => l.id === id && (l.status !== 'setup' || me?.host));
     const id = [view, x.main, ...x.list.map(l => l.id)].find(ok);
     const s = id && await readEvent(id);
-    return say({ ...extra, me, setup: !x.hosts.length, chat: x.chat || null, list: Ops.listFor(x.list, me, s), main: x.main, hosts: me?.host ? x.hosts : undefined, event: s ? Ops.view(s, me) : null, now: Date.now() });
+    return say({ ...extra, me, setup: !x.hosts.length, chat: x.chat === undefined ? Ops.CHAT : x.chat, list: Ops.listFor(x.list, me, s), main: x.main, hosts: me?.host ? x.hosts : undefined, event: s ? Ops.view(s, me) : null, now: Date.now() });
   } catch (err) {
     if (err.user) return say({ error: err.message }, 400);
     console.error(err);

@@ -78,7 +78,7 @@ function demoCall(op, a = {}, e = ui.ev) {
   if (s) { if (s.status === 'over') D.season[s.id] = { name: s.event.name, rows: E.score(s).map(r => [r.id, r.name, r.total, r.rank]) }; else delete D.season[s.id]; }
   try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {}
   const v = [s, find(D.main), ...D.evs].find(ok);
-  return { ...extra, me: meNow(), chat: D.chat === undefined ? { url: 'https://m.me/', who: 'Crabtree' } : D.chat, list: Ops.listFor(D.evs.map(Ops.summary), meNow(), v), main: D.main, hosts: [{ id: 'you', name: 'You' }], event: v ? Ops.view(v, meNow()) : null };
+  return { ...extra, me: meNow(), chat: D.chat === undefined ? Ops.CHAT : D.chat, list: Ops.listFor(D.evs.map(Ops.summary), meNow(), v), main: D.main, hosts: [{ id: 'you', name: 'You' }], event: v ? Ops.view(v, meNow()) : null };
 }
 function take(j) {
   R = j; S = j.event; me = j.me; if (S) ui.ev = S.id; if (j.season) season = j.season;
@@ -125,7 +125,7 @@ const V = {
     const nx = R.list.find(e => e.id === R.main && e.status === 'setup');
     // Not approved yet: just the tourney and the way in
     if (S?.shut) return `<section class="sun"><div class="wrap hero"><div><h1>${esc(S.event.name)}</h1><p>${esc([when(S.event), S.event.place].filter(Boolean).join(', '))}</p>${S.note ? `<p>${esc(S.note)}</p>` : ''}${S.locked ? '<p>Picks are locked for this one.</p>' : joinCard()}</div>${art({ ...S.event, id: S.id })}</div></section>`;
-    if (!S) return `<section class="sun"><div class="wrap hero"><div><h1>${nx ? esc(nx.name) : 'Next event coming soon'}</h1>${nx ? `<p>${esc([when(nx), nx.place].filter(Boolean).join(', '))}</p>` : ''}<p>Picks aren't open yet. Check back soon.</p></div>${art(nx)}</div></section>`;
+    if (!S) return `<section class="sun"><div class="wrap hero"><div><h1>${nx ? esc(nx.name) : 'Next event coming soon'}</h1>${nx ? `<p>${esc([when(nx), nx.place].filter(Boolean).join(', '))}</p>` : ''}<p>Picks aren't open yet. Check back soon.</p><div class="join">${chatBtn()}</div></div>${art(nx)}</div></section>`;
     const done = E.complete(S, saved()), row = me && S.locked && E.score(S).find(r => r.id === me.id), ask = !S.locked && !canPick();
     const line = S.note ? esc(S.note) : row ? `You're number ${row.rank} of ${S.people.length} with ${row.total} points.` : S.locked ? 'Picks are locked.' : done ? 'Your picks are in. You can change them until it starts.' : '';
     return `<section class="sun"><div class="wrap hero"><div><h1>${esc(S.event.name)}</h1><p>${esc([when(S.event), S.event.place].filter(Boolean).join(', '))}</p>${line ? `<p>${line}</p>` : ''}

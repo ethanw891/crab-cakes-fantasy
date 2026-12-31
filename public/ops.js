@@ -116,12 +116,15 @@
   const listFor = (list, me, s) => me?.host ? list : list.map(({ asks, people, win, ...l }) => s && me && s.people.some(p => p.id === me.id) ? { ...l, people, win } : l);
   // Turns a Facebook name or any Facebook link into one that opens a chat (or the profile, for a "share" link)
   function chatLink(raw) {
-    const v = String(raw ?? '').trim(); if (!v) return '';
+    let v = String(raw ?? '').trim(); if (!v) return '';
+    // Copied from the sign-in page: the real link is tucked inside it
+    const inner = /^https?:\/\/(?:www\.|m\.)?(?:messenger|facebook)\.com\/login[^#\s]*[?&]next=([^&#\s]+)/i.exec(v); if (inner) try { v = decodeURIComponent(inner[1]); } catch { v = ''; }
     const share = /^(?:https?:\/\/)?(?:www\.|m\.|web\.)?facebook\.com\/(share\/[\w/-]{4,80}|people\/[^/?#\s]{1,80}\/\d{5,20})/i.exec(v); if (share) return share[1].startsWith('people') ? 'https://m.me/' + share[1].match(/\d{5,20}$/)[0] : 'https://www.facebook.com/' + share[1];
     const m = /^(?:https?:\/\/)?(?:www\.|m\.|web\.)?(?:facebook\.com|fb\.com|messenger\.com\/t|m\.me)\/(?:profile\.php\?(?:[^#\s]*&)?id=(\d{5,20})|(?:t\/)?([a-z0-9.]{3,60}))\/?(?:[?#].*)?$/i.exec(v) || /^()@?([a-z0-9.]{5,60})$/i.exec(v);
     if (!m) fail("That doesn't look like a Facebook or Messenger link.");
     return 'https://m.me/' + (m[1] || m[2]);
   }
-  const Ops = { chatLink, listFor, MAIL, run, view, summary, SCHEDULE };
+  const CHAT = { url: 'https://m.me/landen.crabtree', who: 'Crabtree' };   // until a host changes it on the People tab
+  const Ops = { CHAT, chatLink, listFor, MAIL, run, view, summary, SCHEDULE };
   if (typeof module !== 'undefined') module.exports = Ops; else root.Ops = Ops;
 })(globalThis);
