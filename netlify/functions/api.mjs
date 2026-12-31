@@ -103,7 +103,7 @@ const saveSeason = s => change('season', x => {
 }, () => ({}));
 
 // Fingerprint of the key in the hosts' private link. The key itself isn't stored here.
-const HOST_KEY = '18e04212923316dface7aa7263bca2a6f9d61da2cc63f7e19b253698795803a1';
+const HOST_KEY = '2371f3a3506d9797a11278c5b979242d5088fc8381e38f21745f55a5f8d0884f';
 const needKey = a => (typeof a.key === 'string' && sha(a.key) === HOST_KEY) || fail('Use the private host link to sign in.');
 const needHost = me => me?.host || fail('Only a host can do that.');
 const top = {

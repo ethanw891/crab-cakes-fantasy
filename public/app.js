@@ -294,14 +294,23 @@ function review() {
 /* the scrolling score strip: last winner, then this event */
 let crawlNow = '';
 function crawl() {
-  if (!me?.host && (!S || S.shut)) { crawlNow = ''; $('#crawl').hidden = true; $('#crawl .run').innerHTML = ''; return; }
+  if (!me?.host && (!S || S.shut)) {   // not approved yet: just what's coming, no people or scores
+    const e = S?.event || R.list.find(x => x.id === R.main);
+    if (e) strip(`<span class="hd">${esc(e.name)}</span><span>${esc([when(e), e.place].filter(Boolean).join(', '))}</span><span><i>${S?.status === 'open' ? 'Picks are open' : S?.locked ? 'Games are on' : 'Picks open soon'}</i></span>${S?.locked ? '' : '<span>Sign up below to get in</span>'}`);
+    else strip('');
+    return;
+  }
   const last = shown().filter(e => e.win).sort((a, b) => (b.end || b.date || '').localeCompare(a.end || a.date || ''))[0], out = [];
   if (last) out.push(`<span class="hd w">Last winner</span><span>${esc(last.win.name)} won the ${esc(last.name)} <i>${last.win.total} points</i></span>`);
   if (S?.locked && S.people.length) out.push(`<span class="hd">${esc(S.event.name)}${S.status === 'over' ? ', final' : ''}</span>` + E.score(S).slice(0, 15).map(r => `<span>${r.rank}. ${esc(r.name)} <i>${r.total}</i></span>`).join(''));
   const soon = shown().filter(e => e.status === 'setup' && e.date && e.date >= today() && e.id !== S?.id && e.id !== R.main).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
-  if (S?.status === 'open' && (last || soon.length)) out.push(`<span class="hd">${esc(S.event.name)}</span><span>Picks are open. ${S.people.length} in so far</span>`);
+  if (S?.status === 'open') { const d = subbed(); out.push(`<span class="hd">${esc(S.event.name)}</span><span><i>Picks are open</i></span><span>${S.people.length} in so far</span><span>${d} ${d === 1 ? 'has' : 'have'} submitted</span><span>Get yours in before the first match</span>`); }
+  else if (S?.status === 'setup') out.push(`<span class="hd">${esc(S.event.name)}</span><span>${when(S.event)}</span><span><i>Picks open soon</i></span>`);
   if (soon.length) out.push('<span class="hd">Coming up</span>' + soon.map(e => `<span>${esc(e.name)} <i>${when(e)}</i></span>`).join(''));
-  const h = out.join(''), box = $('#crawl'); box.hidden = !h;
+  strip(out.join(''));
+}
+function strip(h) {
+  const box = $('#crawl'); box.hidden = !h;
   if (h === crawlNow) return; crawlNow = h;   // leave it scrolling unless something changed
   const run = box.querySelector('.run'); run.innerHTML = `<div>${h}</div>`; if (!h) return;
   // repeat until it's wider than the screen so the loop has no gap
@@ -311,13 +320,17 @@ function crawl() {
 $('#crawlbtn').addEventListener('click', e => { const on = $('#crawl').classList.toggle('stop'), b = e.currentTarget; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Start the scrolling scores' : 'Pause the scrolling scores'); });
 
 /* drawing the page */
-let drag = null, hostKey = '';
+let drag = null, hostKey = ''; try { hostKey = localStorage.getItem('cc-host') || ''; } catch {}
 // Hosts get in with a private link ending in #crew- and a key. The server checks the key; nothing on the page points to it.
+// It's taken out of the address bar right away, so sharing the page never shares the host link.
+const OLD = '348damp6h28neaa7';   // an earlier link that got passed around: it just opens the front page now
+const clean = h => { try { history.replaceState(null, '', location.pathname + location.search + h); } catch { location.hash = h; } };
 const view = () => {
-  const v = location.hash.slice(1), k = /^crew-([a-z0-9]{16})$/.exec(v);
-  if (!k && !me?.host && (!S || S.shut) && v !== 'login') return 'home';
-  if (k) { hostKey = k[1]; return me?.host ? 'host' : 'login'; }
-  return !Object.hasOwn(V, v) || v === 'login' || (v === 'host' && !me?.host) ? 'home' : v;
+  let v = location.hash.slice(1); const k = /^crew-([a-z0-9]{16})$/.exec(v);
+  if (k) { const ok = k[1] !== OLD; if (ok) { hostKey = k[1]; try { localStorage.setItem('cc-host', hostKey); } catch {} } clean(ok ? '#host' : '#home'); v = ok ? 'host' : 'home'; }
+  if (v === 'host' || v === 'login') return me?.host ? 'host' : hostKey ? 'login' : 'home';
+  if (!me?.host && (!S || S.shut)) return 'home';
+  return Object.hasOwn(V, v) ? v : 'home';
 };
 function render() {
   if (!R || drag) return;
@@ -330,7 +343,7 @@ function render() {
   document.querySelector('nav').hidden = !me?.host && (!S || !!S.shut);
   const n = $('#note'); n.hidden = !demo;
   if (demo) n.firstElementChild.innerHTML = `<div class="row"><span class="grow">Preview with made-up names and results. Nothing here is saved to a real site.</span><span class="row" role="group" aria-label="Preview as">${[['host', 'I\'m a host'], ['player', 'I\'m a player']].map(([k, t]) => `<button data-act="as" data-id="${k}" aria-pressed="${D.as === k}">${t}</button>`).join('')}</span></div>`;
-  const hl = $('#hostlink'); hl.hidden = !me?.host; hl.textContent = asking() ? `Host (${asking()})` : 'Host';
+  const hl = $('#hostlink'); hl.hidden = !me?.host; $('#hostn').textContent = asking() || ''; $('#hostn').hidden = !asking(); hl.setAttribute('aria-label', asking() ? `Host, ${asking()} waiting` : 'Host');
   document.querySelectorAll('nav a').forEach(a => a.hash.slice(1) === view() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   pw.forEach(([id, v]) => { const p = document.getElementById(id); if (p) p.value = v; });
   const e = f && document.getElementById(f);
