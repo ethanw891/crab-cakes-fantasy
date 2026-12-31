@@ -90,6 +90,8 @@
   function view(s, me) {
     const v = JSON.parse(JSON.stringify(s));
     v.mine = !me ? '' : s.people.some(p => p.id === me.id) ? 'in' : s.asks.some(p => p.id === me.id) ? 'wait' : s.no.some(p => p.id === me.id) ? 'no' : '';
+    // Nobody sees teams, players, people or scores until a host approves them for this tourney
+    if (!me?.host && v.mine !== 'in') return { id: v.id, event: v.event, status: v.status, locked: v.locked, note: v.note, mine: v.mine, shut: true, secs: [], opts: {}, people: [], picks: {}, stats: {} };
     if (!me?.host) { delete v.pool; delete v.asks; delete v.no; v.people.forEach(p => { delete p.email; delete p.open; }); }
     else [...v.asks, ...v.no].forEach(p => { delete p.dev; });
     if (!s.locked) for (const k in v.picks) if (k !== me?.id) v.picks[k] = { c: {}, n: E.made(s, s.picks[k]), done: E.complete(s, s.picks[k]) };
@@ -110,6 +112,16 @@
     ['UCL Conference Signature Event #3', '2027-03-26', '2027-03-28', 'Louisville, KY'],
     ['Lazy Gators $10K Lake Takeover', '2027-06-18', '2027-06-19', 'Lake Ozark, MO']
   ].map(([name, date, end, place], i) => ({ id: 't' + (i + 1), name, date, end, place }));
-  const Ops = { MAIL, run, view, summary, SCHEDULE };
+  // The tourney list, without head counts or winners for anyone not approved
+  const listFor = (list, me, s) => me?.host ? list : list.map(({ asks, people, win, ...l }) => s && me && s.people.some(p => p.id === me.id) ? { ...l, people, win } : l);
+  // Turns a Facebook name or any Facebook link into one that opens a chat (or the profile, for a "share" link)
+  function chatLink(raw) {
+    const v = String(raw ?? '').trim(); if (!v) return '';
+    const share = /^(?:https?:\/\/)?(?:www\.|m\.|web\.)?facebook\.com\/(share\/[\w/-]{4,80}|people\/[^/?#\s]{1,80}\/\d{5,20})/i.exec(v); if (share) return share[1].startsWith('people') ? 'https://m.me/' + share[1].match(/\d{5,20}$/)[0] : 'https://www.facebook.com/' + share[1];
+    const m = /^(?:https?:\/\/)?(?:www\.|m\.|web\.)?(?:facebook\.com|fb\.com|messenger\.com\/t|m\.me)\/(?:profile\.php\?(?:[^#\s]*&)?id=(\d{5,20})|(?:t\/)?([a-z0-9.]{3,60}))\/?(?:[?#].*)?$/i.exec(v) || /^()@?([a-z0-9.]{5,60})$/i.exec(v);
+    if (!m) fail("That doesn't look like a Facebook or Messenger link.");
+    return 'https://m.me/' + (m[1] || m[2]);
+  }
+  const Ops = { chatLink, listFor, MAIL, run, view, summary, SCHEDULE };
   if (typeof module !== 'undefined') module.exports = Ops; else root.Ops = Ops;
 })(globalThis);

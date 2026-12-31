@@ -182,6 +182,7 @@ const top = {
     }
     const { d } = await change(k, s => { s.event.pic = v; }); await saveSummary(d);
   },
+  async chat(a, me) { needHost(me); const url = Ops.chatLink(a.url), who = text(a.who, 24); await change('index', x => { x.chat = url ? { url, who } : null; }, index); },
   async main(a, me) { needHost(me); await change('index', x => { if (!x.list.some(e => e.id === a.id)) fail('That tourney is gone.'); x.main = a.id; }, index); },
   async addHost(a, me, now) {
     needHost(me); const { u } = await makeHost(a.name, a.pass, now);
@@ -198,7 +199,11 @@ const top = {
     const { d } = await change(userKey(me.name), u => { keep = u.sessions.find(s => s.h === mine)?.keep !== false; Object.assign(u, h, { sessions: [] }); t = session(u, now, keep); });
     return { u: d, t, keep };
   },
-  async season() { return { season: (await get('season'))?.d || {} }; },
+  async season(a, me, now, req, e) {
+    const d = (await get('season'))?.d || {}, ev = e || (await readIndex()).main, s = me && ev ? await readEvent(ev) : null;
+    if (!me?.host && !(me && (s?.people.some(p => p.id === me.id) || Object.values(d).some(v => v.rows.some(r => r[0] === me.id))))) fail('A host has to approve you first.');
+    return { season: d };
+  },
   async read(a, me, now) {
     needHost(me);
     const s = await readEvent(a.e) || fail('That tourney is gone.');
@@ -256,7 +261,7 @@ export default async req => {
     const ok = id => x.list.some(l => l.id === id && (l.status !== 'setup' || me?.host));
     const id = [view, x.main, ...x.list.map(l => l.id)].find(ok);
     const s = id && await readEvent(id);
-    return say({ ...extra, me, setup: !x.hosts.length, list: me?.host ? x.list : x.list.map(({ asks, ...l }) => l), main: x.main, hosts: me?.host ? x.hosts : undefined, event: s ? Ops.view(s, me) : null, now: Date.now() });
+    return say({ ...extra, me, setup: !x.hosts.length, chat: x.chat || null, list: Ops.listFor(x.list, me, s), main: x.main, hosts: me?.host ? x.hosts : undefined, event: s ? Ops.view(s, me) : null, now: Date.now() });
   } catch (err) {
     if (err.user) return say({ error: err.message }, 400);
     console.error(err);

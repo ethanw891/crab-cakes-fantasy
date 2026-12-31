@@ -69,6 +69,7 @@ function demoCall(op, a = {}, e = ui.ev) {
   else if (op === 'create') { host(); s = E.newEvent('t' + Date.now().toString(36), {}); Ops.run(s, meNow(), 'event', a); D.evs.push(s); }
   else if (op === 'remove') { host(); if (D.evs.length < 2) E.fail('Keep at least one tourney.'); D.evs = D.evs.filter(x => x.id !== a.id); delete D.season[a.id]; if (D.main === a.id) D.main = D.evs[0].id; s = null; }
   else if (op === 'main') { host(); D.main = a.id; }
+  else if (op === 'chat') { host(); const url = Ops.chatLink(a.url); D.chat = url ? { url, who: a.who } : null; }
   else if (op === 'pic') { host(); s.event.pic = a.img ? 'data:image/jpeg;base64,' + a.img : 'none'; }
   else if (op === 'restart') { D = freshDemo(); s = null; }
   else if (op === 'season') extra.season = D.season;
@@ -77,11 +78,11 @@ function demoCall(op, a = {}, e = ui.ev) {
   if (s) { if (s.status === 'over') D.season[s.id] = { name: s.event.name, rows: E.score(s).map(r => [r.id, r.name, r.total, r.rank]) }; else delete D.season[s.id]; }
   try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {}
   const v = [s, find(D.main), ...D.evs].find(ok);
-  return { ...extra, me: meNow(), list: D.evs.map(Ops.summary), main: D.main, hosts: [{ id: 'you', name: 'You' }], event: v ? Ops.view(v, meNow()) : null };
+  return { ...extra, me: meNow(), chat: D.chat === undefined ? { url: 'https://m.me/', who: 'Crabtree' } : D.chat, list: Ops.listFor(D.evs.map(Ops.summary), meNow(), v), main: D.main, hosts: [{ id: 'you', name: 'You' }], event: v ? Ops.view(v, meNow()) : null };
 }
 function take(j) {
   R = j; S = j.event; me = j.me; if (S) ui.ev = S.id; if (j.season) season = j.season;
-  const sig = JSON.stringify([j.event, j.list, j.me, j.main, j.hosts, j.setup]);
+  const sig = JSON.stringify([j.event, j.chat, j.list, j.me, j.main, j.hosts, j.setup]);
   if (sig !== seen) { seen = sig; return true; }
 }
 let line = Promise.resolve();   // one save at a time, in the order they were tapped
@@ -113,15 +114,18 @@ const howto = () => { const odd = S ? E.secs(S).filter(e => e.per !== 4) : [];
   <h3>Example</h3><table class="eg"><thead><tr><th>Your pick</th><th>Finished</th><th>Points</th></tr></thead><tbody>${eg.map(([n, f], i) => `<tr class="${f === i + 1 ? 'hit' : ''}"><td>${i + 1}. ${n}</td><td>${ord(f)}</td><td>${f === i + 1 ? '+' + (4 - i) : '0'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Points for this level</td><td>5</td></tr></tfoot></table>
   <ul class="facts"><li>1st means the best finish <b>in that level</b>, not the whole tourney.</li>${odd.map(e => `<li>${esc(e.name)} has ${e.per} names in a level, so getting 1st right is worth ${e.per}, then one less each spot.</li>`).join('')}<li>If two in a level finish tied, either order counts.</li><li>All your levels add up. Most points wins.</li><li>Tied at the end? Most 1sts right wins, then whoever submitted first.</li></ul></div></section>`; };
 // Asking to play, waiting, or turned down
-const joinCard = () => S.mine === 'wait' ? `<div class="join" role="status"><h2>You're on the list, ${esc(me.name)}</h2><p>You can pick as soon as a host approves you. This page updates by itself.${demo ? ' In this preview, switch to the host at the top and approve yourself.' : ''}</p></div>`
-  : S.mine === 'no' ? '<div class="join"><h2>Not approved for this one</h2><p>Reach out to a host if you think that\'s a mistake.</p></div>'
-  : `<form class="join" id="askform">${me ? '' : `<label>Your name<input id="jname" autocomplete="name" maxlength="24" value="${val('jname', '')}"></label><label>Email<input id="jmail" type="email" autocomplete="email" maxlength="120" value="${val('jmail', '')}"></label>`}<button class="go big">Ask to play</button><p>${me ? `You'll ask as ${esc(me.name)}. ` : ''}A host approves you, then you make your picks.</p></form>`;
+const chatBtn = () => R.chat ? `<a class="chat" href="${esc(R.chat.url)}" target="_blank" rel="noopener"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4.500V17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg>Message ${esc(R.chat.who || 'the host')}</a>` : '';
+const joinCard = () => S.mine === 'wait' ? `<div class="join" role="status"><h2>You're on the list, ${esc(me.name)}</h2><p>You can pick as soon as a host approves you. This page updates by itself.${demo ? ' In this preview, switch to the host at the top and approve yourself.' : ''}</p>${chatBtn()}</div>`
+  : S.mine === 'no' ? `<div class="join"><h2>Not approved for this one</h2><p>Reach out if you think that's a mistake.</p>${chatBtn()}</div>`
+  : `<form class="join" id="askform">${me ? '' : `<label>Your name<input id="jname" autocomplete="name" maxlength="24" value="${val('jname', '')}"></label><label>Email<input id="jmail" type="email" autocomplete="email" maxlength="120" value="${val('jmail', '')}"></label>`}<button class="go big">Ask to play</button><p>${me ? `You'll ask as ${esc(me.name)}. ` : ''}A host approves you, then you make your picks.</p>${chatBtn()}</form>`;
 const pts = n => n + (n === 1 ? ' pt' : ' pts');
 const canPick = () => !!me && (me.host || S.mine === 'in');
 const V = {
   home() {
     const nx = R.list.find(e => e.id === R.main && e.status === 'setup');
-    if (!S) return `<section class="sun"><div class="wrap hero"><div><h1>${nx ? esc(nx.name) : 'Next event coming soon'}</h1>${nx ? `<p>${esc([when(nx), nx.place].filter(Boolean).join(', '))}</p>` : ''}<p>Picks aren't open yet. Check back soon.</p></div>${art(nx)}</div></section>${sched()}${howto()}`;
+    // Not approved yet: just the tourney and the way in
+    if (S?.shut) return `<section class="sun"><div class="wrap hero"><div><h1>${esc(S.event.name)}</h1><p>${esc([when(S.event), S.event.place].filter(Boolean).join(', '))}</p>${S.note ? `<p>${esc(S.note)}</p>` : ''}${S.locked ? '<p>Picks are locked for this one.</p>' : joinCard()}</div>${art({ ...S.event, id: S.id })}</div></section>`;
+    if (!S) return `<section class="sun"><div class="wrap hero"><div><h1>${nx ? esc(nx.name) : 'Next event coming soon'}</h1>${nx ? `<p>${esc([when(nx), nx.place].filter(Boolean).join(', '))}</p>` : ''}<p>Picks aren't open yet. Check back soon.</p></div>${art(nx)}</div></section>`;
     const done = E.complete(S, saved()), row = me && S.locked && E.score(S).find(r => r.id === me.id), ask = !S.locked && !canPick();
     const line = S.note ? esc(S.note) : row ? `You're number ${row.rank} of ${S.people.length} with ${row.total} points.` : S.locked ? 'Picks are locked.' : done ? 'Your picks are in. You can change them until it starts.' : '';
     return `<section class="sun"><div class="wrap hero"><div><h1>${esc(S.event.name)}</h1><p>${esc([when(S.event), S.event.place].filter(Boolean).join(', '))}</p>${line ? `<p>${line}</p>` : ''}
@@ -130,13 +134,13 @@ const V = {
   picks() {
     if (!S) return V.home();
     const sl = E.slots(S), open = !S.locked && canPick(), need = open && dirty(), any = E.made(S, saved()) > 0;
-    const lv = l => `<div class="lv"><h3>Level ${+l[1] + 1}</h3><ol class="ord ${S.locked ? 'fin' : ''}" data-l="${l}">${order(l).map((o, i) => { const act = S.locked && E.actual(S, l), ok = act && any && i >= act[o][0] && i <= act[o][1]; return `<li data-o="${o}"><span class="no">${i + 1}</span><b class="grow">${esc(S.opts[o])}</b>${open ? `<span class="worth">${pts(order(l).length - i)}</span><button class="grip" id="g${o}" data-o="${o}" aria-label="Move ${esc(S.opts[o])}, now number ${i + 1}. Use the up and down arrow keys"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 7h14M4 11h14M4 15h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>` : !S.locked ? '' : `<b class="pt">${act ? (ok ? '+' + E.weight(order(l).length, i) : act[o][0] === act[o][1] ? `<small>Was ${act[o][0] + 1}</small>` : '0') : ''}</b>`}</li>`; }).join('')}</ol></div>`;
+    const lv = l => `<div class="lv"><h3>Level ${+l[1] + 1}</h3><ol class="ord ${S.locked ? 'fin' : ''}" data-l="${l}">${order(l).map((o, i) => { const act = S.locked && E.actual(S, l), ok = act && any && i >= act[o][0] && i <= act[o][1]; return `<li data-o="${o}" class="${i ? '' : 'top'}"><span class="no">${i + 1}</span><span class="grow"><b>${esc(S.opts[o])}</b>${open ? `<span class="worth">${pts(order(l).length - i)}</span>` : ''}</span>${open ? `<span class="mv">${[['u', -1, 'up', 'M3 12l7-7 7 7'], ['d', 1, 'down', 'M3 7l7 7 7-7']].map(([k, by, t, p]) => `<button id="${k}${o}" data-act="step" data-id="${o}" data-by="${by}" aria-label="Move ${esc(S.opts[o])} ${t}" ${i + by < 0 || i + by >= order(l).length ? 'disabled' : ''}><svg width="20" height="19" viewBox="0 0 20 19" aria-hidden="true"><path d="${p}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</span><button class="grip" id="g${o}" data-o="${o}" aria-label="Move ${esc(S.opts[o])}, now number ${i + 1}. Use the up and down arrow keys"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 7h14M4 11h14M4 15h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>` : !S.locked ? '' : `<b class="pt">${act ? (ok ? '+' + E.weight(order(l).length, i) : act[o][0] === act[o][1] ? `<small>Was ${act[o][0] + 1}</small>` : '0') : ''}</b>`}</li>`; }).join('')}</ol></div>`;
     const secs = E.secs(S).filter(e => sl.some(l => l[0] === e.k)), at = Math.max(0, secs.findIndex(e => e.k === ui.sec)), next = secs[at + 1];
     const part = ({ k, name }, i) => `<div class="lvs" ${i === at ? '' : 'hidden'}>${sl.filter(l => l[0] === k).map(lv).join('')}</div>`;
     const tabs = secs.length < 2 ? '' : `<div class="tabs pick" role="group" aria-label="Events">${secs.map((e, i) => `<button data-act="sec" data-id="${e.k}" aria-pressed="${i === at}">${esc(e.name)}</button>`).join('')}</div>`;
     // First time through, walk them event by event so nobody saves without seeing them all
     const bar = open && need ? `<div class="savebar"><div class="wrap">${!any && next ? `<button class="go big" data-act="sec" data-id="${next.k}">Next: ${esc(next.name)}</button>` : `<button class="go big" data-act="savePicks">${any ? 'Submit changes' : 'Submit my picks'}</button>`}</div></div>` : '';
-    return `<section class="sun slim"><div class="wrap"><h1>${open ? 'Make your picks' : S.locked ? 'Your picks' : 'The names'}</h1><p>${open ? (need ? 'Slide each level into order, best on top. Every one in the right spot scores the points shown.' : '<b class="ok">Your picks are in.</b> You can change them until it starts.') : !S.locked ? (S.mine === 'wait' ? 'You can pick as soon as a host approves you.' : 'Ask to play and you can put these in order.') : !any ? "You didn't get picks in for this one." : 'Points show up as each level finishes.'}</p>${!open && !S.locked && S.mine !== 'wait' && S.mine !== 'no' ? '<button data-go="home">Ask to play</button>' : ''}</div></section>
+    return `<section class="sun slim"><div class="wrap"><h1>${open ? 'Make your picks' : S.locked ? 'Your picks' : 'The names'}</h1><p>${open ? (need ? 'Slide the names or tap the arrows, best on top. Every one in the right spot scores the points shown.' : '<b class="ok">Your picks are in.</b> You can change them until it starts.') : !S.locked ? (S.mine === 'wait' ? 'You can pick as soon as a host approves you.' : 'Ask to play and you can put these in order.') : !any ? "You didn't get picks in for this one." : 'Points show up as each level finishes.'}</p>${!open && !S.locked && S.mine !== 'wait' && S.mine !== 'no' ? '<button data-go="home">Ask to play</button>' : ''}</div></section>
     <section class="list1"><div class="wrap">${tabs}${secs.map(part).join('')}</div></section>${bar}`;
   },
   standings() {
@@ -206,6 +210,7 @@ const H = {
     <div class="row gap names"><h2 class="grow">Waiting for approval${S.asks.length ? ` (${S.asks.length})` : ''}</h2>${S.asks.length > 1 ? '<button class="go" data-act="approveAll">Approve everyone</button>' : ''}</div><ul class="list tl">${S.asks.map(p => `<li>${who(p)}${S.people.some(x => x.email === p.email) ? ', already in from another phone' : ''}</span></span><button class="go" data-act="approve" data-id="${esc(p.id)}" aria-label="Approve ${esc(p.name)}">Approve</button><button data-act="deny" data-id="${esc(p.id)}" aria-label="Turn down ${esc(p.name)}">No</button></li>`).join('') || '<li class="dim">Nobody is waiting.</li>'}</ul>
     <h2 class="gap">Approved (${S.people.length})</h2><form class="row" id="addform" style="align-items:flex-end;margin:12px 0 4px"><label class="grow" style="flex-basis:180px">Name<input id="aname" maxlength="24" autocomplete="off" value="${val('aname', '')}"></label><label class="grow" style="flex-basis:200px">Email<input id="amail" type="email" maxlength="120" autocomplete="off" value="${val('amail', '')}"></label><button class="go">Add person</button></form><p class="stat" style="margin-bottom:6px">Anyone you add can open the link, type that same email and start picking. No waiting.</p><ul class="list tl">${S.people.map(e => { const p = S.picks[e.id], n = p ? p.n ?? E.made(S, p) : 0; return `<li>${who(e)}, ${n === all && n ? 'picks are in' : n ? `${n} of ${all} levels done` : e.open ? 'hasn\'t opened the link yet' : 'no picks yet'}</span></span><button data-act="kick" data-id="${esc(e.id)}" class="${sure('k' + e.id, 'hot', '')}">${sure('k' + e.id, 'Yes, delete', 'Delete')}</button></li>`; }).join('') || '<li class="dim">Nobody yet.</li>'}</ul>
     ${S.no.length ? `<h2 class="gap">Turned down</h2><ul class="list tl">${S.no.map(p => `<li>${who(p)}</span></span><button data-act="approve" data-id="${esc(p.id)}">Approve after all</button></li>`).join('')}</ul>` : ''}
+    <form class="panel" id="chatform"><h3>Messenger button</h3><p>Puts a Message button on the sign-up page. Paste a Facebook profile or m.me link.</p><div class="form"><label>Who they're messaging<input id="cwho" maxlength="24" value="${val('cwho', R.chat?.who ?? 'Crabtree')}"></label><label>Facebook or Messenger link<input id="curl" autocomplete="off" maxlength="200" placeholder="facebook.com/yourname" value="${val('curl', R.chat?.url)}"></label></div><div class="row"><button class="go">Save</button>${R.chat ? chatBtn().replace('Message ' + esc(R.chat.who || 'the host'), 'Try it') : ''}</div></form>
     <h2 class="gap">Hosts</h2><p style="margin:8px 0">Hosts approve people and can do everything on this tab.</p><ul class="list">${(R.hosts || []).map(h => `<li><b class="grow">${esc(h.name)}</b>${R.hosts.length > 1 ? `<button data-act="dropHost" data-id="${esc(h.id)}" class="${sure('h' + h.id, 'hot', '')}">${sure('h' + h.id, 'Yes, remove', 'Remove')}</button>` : ''}</li>`).join('')}</ul>
     ${demo ? '<p class="dim" style="margin-top:12px">In the live app, you and Crabtree each get your own login here. You get to it with your private link. Players never see a sign-in button.</p><p style="margin-top:14px"><button data-act="restart">Start the preview over</button></p>' : `<form class="panel" id="hostform"><h3>Add a host</h3><p>Make up a password for them. They can change it after they sign in.</p><div class="form"><label>Name<input id="hname" maxlength="24" autocomplete="off" value="${val('hname', '')}"></label><label>Password, 8 characters or more<input id="hpass" type="password" autocomplete="new-password"></label></div><button class="go">Add host</button></form>
     <form class="panel" id="passform"><h3>Change my password</h3><div class="form"><label>New password<input id="npass" type="password" autocomplete="new-password"></label></div><button>Change password</button></form><p style="margin-top:18px"><button data-act="logout">Sign out</button></p>`}`;
@@ -256,6 +261,7 @@ function review() {
 /* the scrolling score strip: last winner, then this event */
 let crawlNow = '';
 function crawl() {
+  if (!me?.host && (!S || S.shut)) { crawlNow = ''; $('#crawl').hidden = true; $('#crawl .run').innerHTML = ''; return; }
   const last = shown().filter(e => e.win).sort((a, b) => (b.end || b.date || '').localeCompare(a.end || a.date || ''))[0], out = [];
   if (last) out.push(`<span class="hd w">Last winner</span><span>${esc(last.win.name)} won the ${esc(last.name)} <i>${last.win.total} points</i></span>`);
   if (S?.locked && S.people.length) out.push(`<span class="hd">${esc(S.event.name)}${S.status === 'over' ? ', final' : ''}</span>` + E.score(S).slice(0, 15).map(r => `<span>${r.rank}. ${esc(r.name)} <i>${r.total}</i></span>`).join(''));
@@ -276,6 +282,7 @@ let drag = null, hostKey = '';
 // Hosts get in with a private link ending in #crew- and a key. The server checks the key; nothing on the page points to it.
 const view = () => {
   const v = location.hash.slice(1), k = /^crew-([a-z0-9]{16})$/.exec(v);
+  if (!k && !me?.host && (!S || S.shut) && v !== 'login') return 'home';
   if (k) { hostKey = k[1]; return me?.host ? 'host' : 'login'; }
   return !Object.hasOwn(V, v) || v === 'login' || (v === 'host' && !me?.host) ? 'home' : v;
 };
@@ -285,6 +292,8 @@ function render() {
   const pw = [...document.querySelectorAll('input[type=password]')].map(p => [p.id, p.value]);
   $('#app').innerHTML = V[view()]();
   crawl();
+  // Picks and Standings only show up once you're in
+  document.querySelector('nav').hidden = !me?.host && (!S || !!S.shut);
   const n = $('#note'); n.hidden = !demo;
   if (demo) n.firstElementChild.innerHTML = `<div class="row"><span class="grow">Preview with made-up names and results. Nothing here is saved to a real site.</span><span class="row" role="group" aria-label="Preview as">${[['host', 'I\'m a host'], ['player', 'I\'m a player']].map(([k, t]) => `<button data-act="as" data-id="${k}" aria-pressed="${D.as === k}">${t}</button>`).join('')}</span></div>`;
   const hl = $('#hostlink'); hl.hidden = !me?.host; hl.textContent = asking() ? `Host (${asking()})` : 'Host';
@@ -308,7 +317,7 @@ const local = {
 const on = {
   see: d => { ui.ev = d.id; ui.pend = {}; scrollTo(0, 0); return send('get'); },
   work: d => { ui.ev = d.id; ui.tab = 'levels'; ui.rows = null; ui.pend = {}; ui.f = {}; return send('get'); },
-  savePicks,
+  savePicks, step: d => step(d.id, +d.by),
   st: d => { ui.st = d.id; if (d.id === 'season') return send('season'); render(); },
   create: async () => { const j = await send('create', form('n'), 'Tourney added'); if (j) { ui.f = {}; ui.tab = 'levels'; render(); } },
   event: async () => { if (await send('event', form('e'), 'Changes saved')) forget('e*'); },
@@ -356,6 +365,7 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', async e => {
   e.preventDefault(); const id = e.target.id;
   if (id === 'askform') { if (await send('ask', me ? {} : { name: $('#jname').value, email: $('#jmail').value.trim() }, 'Request sent')) { forget('jname', 'jmail'); render(); } }
+  else if (id === 'chatform') { if (await send('chat', { url: $('#curl').value, who: $('#cwho').value }, j => j.chat ? 'Saved. Tap Try it to make sure it opens the right chat' : 'Messenger button removed')) { forget('cwho', 'curl'); render(); } }
   else if (id === 'addform') { if (await send('addPerson', { name: $('#aname').value, email: $('#amail').value.trim() }, 'Added')) { forget('aname', 'amail'); render(); } }
   else if (id === 'loginform') { if (await send(R.setup ? 'claim' : 'login', { name: $('#lname').value, pass: $('#lpass').value, keep: $('#lkeep').checked, key: hostKey }, x => `Welcome, ${x.me.name}`)) { forget('lname'); ui.tab = 'list'; location.hash = 'host'; } }
   else if (id === 'hostform') { if (await send('addHost', { name: $('#hname').value, pass: $('#hpass').value }, 'Host added. Send them their name and password')) { forget('hname'); $('#hpass').value = ''; render(); } }
@@ -376,30 +386,52 @@ document.addEventListener('change', async e => {
 addEventListener('hashchange', () => { ui.sure = ''; $('#toast').textContent = ''; render(); scrollTo(0, 0); if (view() === 'standings' && ui.st === 'season') send('season'); });
 
 /* sliding names up and down */
-const commit = ol => { ui.pend[ol.dataset.l] = [...ol.children].map(li => li.dataset.o); };
-const renumber = ol => [...ol.children].forEach((li, i) => { li.querySelector('.no').textContent = i + 1; const w = li.querySelector('.worth'); if (w) w.textContent = pts(ol.children.length - i); });
-document.addEventListener('pointerdown', e => {
-  const li = e.target.closest('.ord li'); if (!li || S.locked || e.button || drag) return;
+const setOrder = (l, c) => { ui.pend[l] = c; };
+// Show each row's number and points for the spot it would land in
+const label = (rows, at) => rows.forEach((li, i) => { const n = at[i]; li.querySelector('.no').textContent = n + 1; li.classList.toggle('top', n === 0); const w = li.querySelector('.worth'); if (w) w.textContent = pts(rows.length - n); });
+// The rows never change places on the page while a finger is down (phones let go of a row that gets moved). They only slide, then drop into place.
+function lift(e) {
+  if (drag) letGo();
+  const li = e.target.closest('.ord li'); if (!li || S.locked || e.button || e.target.closest('.mv')) return;
   if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return;   // on a phone the rest of the row still scrolls the page
-  e.preventDefault(); drag = { li, ol: li.parentNode, y: e.clientY, id: e.pointerId }; li.classList.add('up'); try { li.setPointerCapture(e.pointerId); } catch {}
-});
-document.addEventListener('pointermove', e => {
+  if (!li.querySelector('.grip')) return;
+  e.preventDefault();
+  const ol = li.parentNode, rows = [...ol.children], from = rows.indexOf(li);
+  drag = { li, ol, rows, from, to: from, y: e.clientY + scrollY, id: e.pointerId, tops: rows.map(x => x.offsetTop), hs: rows.map(x => x.offsetHeight), at: rows.map((_, i) => i) };
+  li.classList.add('up'); ol.classList.add('moving'); try { li.setPointerCapture(e.pointerId); } catch {}
+}
+function slide(e) {
   if (!drag || e.pointerId !== drag.id) return;
-  const { li, ol } = drag; let dy = e.clientY - drag.y;
-  for (;;) {
-    const sib = dy > 0 ? li.nextElementSibling : li.previousElementSibling, h = sib && Math.abs(sib.offsetTop - li.offsetTop);
-    if (!sib || Math.abs(dy) < h / 2) break;
-    const was = li.offsetTop; dy > 0 ? sib.after(li) : sib.before(li);
-    const moved = li.offsetTop - was; drag.y += moved; dy -= moved; renumber(ol);
-  }
+  const { li, rows, from, tops, hs } = drag, last = rows.length - 1, gap = last ? tops[1] - tops[0] - hs[0] : 0;
+  const dy = Math.max(tops[0] - tops[from] - 12, Math.min(tops[last] + hs[last] - tops[from] - hs[from] + 12, e.clientY + scrollY - drag.y));
   li.style.transform = `translateY(${dy}px)`;
-});
-const drop = e => { if (!drag || e.pointerId !== drag.id) return; const { li, ol } = drag; li.style.transform = ''; li.classList.remove('up'); commit(ol); drag = null; render(); };
+  const top = tops[from] + dy, bottom = top + hs[from]; let to = from;
+  while (to < last && bottom > tops[to + 1] + hs[to + 1] / 2) to++;
+  while (to > 0 && top < tops[to - 1] + hs[to - 1] / 2) to--;
+  if (to === drag.to) return;
+  drag.to = to;
+  rows.forEach((x, i) => {
+    const off = i === from ? 0 : i > from && i <= to ? -1 : i < from && i >= to ? 1 : 0;
+    drag.at[i] = i === from ? to : i + off; if (i !== from) x.style.transform = off ? `translateY(${off * (hs[from] + gap)}px)` : '';
+  });
+  label(rows, drag.at);
+}
+function letGo() {
+  if (!drag) return; const { ol, rows, at } = drag, c = []; rows.forEach((x, i) => { c[at[i]] = x.dataset.o; });
+  drag = null; setOrder(ol.dataset.l, c); render();
+}
+const drop = e => { if (drag && e.pointerId === drag.id) letGo(); };
+document.addEventListener('pointerdown', lift); document.addEventListener('pointermove', slide);
 document.addEventListener('pointerup', drop); document.addEventListener('pointercancel', drop);
+document.addEventListener('touchmove', e => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false });   // keeps the page from scrolling under a slide
+document.addEventListener('contextmenu', e => { if (drag) e.preventDefault(); });
+function step(o, by) {
+  const l = o.slice(0, 2), c = [...order(l)], i = c.indexOf(o), n = i + by; if (i < 0 || n < 0 || n >= c.length) return;
+  [c[i], c[n]] = [c[n], c[i]]; setOrder(l, c); render(); document.querySelector(`.ord li[data-o="${o}"]`)?.classList.add('flash');
+}
 document.addEventListener('keydown', e => {
   const g = e.target.closest?.('.grip'), up = e.key === 'ArrowUp'; if (!g || !up && e.key !== 'ArrowDown') return;
-  e.preventDefault(); const li = g.closest('li'), sib = up ? li.previousElementSibling : li.nextElementSibling; if (!sib) return;
-  up ? sib.before(li) : sib.after(li); commit(li.parentNode); render(); document.getElementById(g.id)?.focus();
+  e.preventDefault(); const id = g.id; step(g.dataset.o, up ? -1 : 1); document.getElementById(id)?.focus();
 });
 
 /* start up */
