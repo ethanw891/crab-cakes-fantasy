@@ -93,7 +93,7 @@ async function sendNow(op, a, note) {
   catch (x) { say(x.message); }
   finally { busy = false; render(); next(); }
 }
-let pollT;
+let pollT, opening = false;
 async function poll() {
   clearTimeout(pollT);
   if (!demo && !busy && !document.hidden) try { if (take(await call('get'))) render(); } catch {}
@@ -168,7 +168,7 @@ const V = {
     if (!me?.host) return V.login();
     const T = [['list', 'Tourneys'], ['levels', 'Names'], ['results', 'Results'], ['people', 'People']];
     const next = S && (S.asks.length ? ['people', `Approve ${S.asks.length} ${S.asks.length > 1 ? 'people' : 'person'}`] : E.slots(S).length < E.secs(S).reduce((t, e) => t + e.levels, 0) && !S.locked ? ['levels', 'Put the names in'] : S.status === 'setup' ? ['levels', 'Open picks'] : S.status === 'open' ? ['results', 'Start the event'] : S.status === 'live' ? ['results', 'Put in results'] : null);
-    return `<section class="sun"><div class="wrap"><h1>${S && ui.tab !== 'list' ? esc(S.event.name) : 'Host'}</h1><p style="margin-top:8px">${S ? `${ui.tab === 'list' ? 'Working on ' + esc(S.event.name) + '. ' : ''}${STATUS[S.status]}, ${S.people.length} people in.` : 'Add your first tourney.'}</p>${next && next[0] !== ui.tab ? `<button style="margin-top:14px" data-act="tab" data-id="${next[0]}">Next: ${next[1]}</button>` : ''}</div></section>
+    return `<section class="sun"><div class="wrap"><h1>${S && ui.tab !== 'list' ? esc(S.event.name) : 'Host'}</h1><p style="margin-top:8px">${S ? `${ui.tab === 'list' ? 'Working on ' + esc(S.event.name) + '. ' : ''}${STATUS[S.status]}, ${S.people.length} people in.` : 'Add your first tourney.'}</p>${S?.status === 'setup' && E.slots(S).length ? `<button class="big" style="margin-top:14px" data-act="openPicks">Open picks now</button><p style="margin-top:8px">Picks are closed. Nobody can sign up until you tap this.</p>` : next && next[0] !== ui.tab ? `<button style="margin-top:14px" data-act="tab" data-id="${next[0]}">Next: ${next[1]}</button>` : ''}</div></section>
     <section><div class="wrap"><div class="tabs" role="group" aria-label="Host sections">${T.map(([k, t]) => `<button data-act="tab" data-id="${k}" aria-pressed="${ui.tab === k}">${t}${k === 'people' && asking() ? ` (${asking()})` : ''}</button>`).join('')}</div>${S || ui.tab === 'list' ? H[ui.tab]() : '<p>Add a tourney first.</p>'}</div></section>`;
   }
 };
@@ -189,11 +189,11 @@ const H = {
     <h3 class="gap">${S.locked ? 'The levels' : 'The levels'}</h3><p style="margin:8px 0 4px">${ev.per} ${what} in each level, favorites in Level 1.${pool.length && !S.locked ? ' Start typing and names from your list pop up.' : ''} ${S.locked ? 'The event started, so only fix spelling here.' : 'If you swap a name after picks open, anyone who already saved that level gets asked to set it again.'}</p>
     <div class="lvls">${[...Array(ev.levels).keys()].map(l => `<fieldset><legend>Level ${l + 1}</legend>${[...Array(ev.per).keys()].map(i => { const o = k + l + i; return `<input id="s${o}" list="poolnames" maxlength="84" autocomplete="off" aria-label="Level ${l + 1}, choice ${i + 1}" placeholder="${!ev.team ? 'Player' : 'Player / Partner'}" value="${val('s' + o, S.opts[o])}">`; }).join('')}</fieldset>`).join('')}</div>
     <datalist id="poolnames">${pool.filter(n => !used.includes(E.key(n))).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-    <div class="row" style="margin-top:16px"><button class="go" data-act="saveNames">Save these ${what}</button>${S.status === 'setup' ? `<button data-act="openPicks" data-id="1" ${E.slots(S).length ? '' : 'disabled'}>Open picks to everyone</button>` : S.status === 'open' ? '<button data-act="openPicks" data-id="">Hide this event</button>' : ''}</div>${S.locked ? '' : `<div class="panel"><h3>Add an event</h3><p>For extras like Bounty Singles. It shows up with its own levels and adds to everyone's total.</p><div class="form"><label>Name<input id="xname" maxlength="40" value="${val('xname', '')}" placeholder="Bounty Singles"></label><label>Type<select id="xteam"><option value="">Singles players</option><option value="1" ${ui.f.xteam ? 'selected' : ''}>Doubles teams</option></select></label><label>How many levels${pickN('xlevels', 5, 1, 10)}</label><label>Names in each level${pickN('xper', 4, 2, 8)}</label></div><button class="go" data-act="addSec">Add event</button></div>
+    <div class="row" style="margin-top:16px"><button class="go" data-act="saveNames">Save these ${what}</button>${S.status === 'setup' ? `<button data-act="openPicks" ${E.slots(S).length ? '' : 'disabled'}>Open picks now</button>` : S.status === 'open' ? '<b>Picks are open</b>' : ''}</div>${S.locked ? '' : `<div class="panel"><h3>Add an event</h3><p>For extras like Bounty Singles. It shows up with its own levels and adds to everyone's total.</p><div class="form"><label>Name<input id="xname" maxlength="40" value="${val('xname', '')}" placeholder="Bounty Singles"></label><label>Type<select id="xteam"><option value="">Singles players</option><option value="1" ${ui.f.xteam ? 'selected' : ''}>Doubles teams</option></select></label><label>How many levels${pickN('xlevels', 5, 1, 10)}</label><label>Names in each level${pickN('xper', 4, 2, 8)}</label></div><button class="go" data-act="addSec">Add event</button></div>
     <div class="panel"><h3>Change ${esc(ev.name)}</h3><p>Making it smaller takes off the names that no longer fit.</p><div class="form"><label>Name<input id="yname${k}" maxlength="40" value="${val('yname' + k, ev.name)}"></label><label>How many levels${pickN('ylevels' + k, ev.levels, 1, 10)}</label><label>Names in each level${pickN('yper' + k, ev.per, 2, 8)}</label></div><div class="row"><button data-act="saveSec">Save changes</button>${E.secs(S).length > 1 ? `<button data-act="dropSec" class="${sure('sec', 'hot', '')}">${sure('sec', 'Yes, delete ' + esc(ev.name), 'Delete ' + esc(ev.name))}</button>` : ''}</div></div>`}`;
   },
   results() {
-    if (!S.locked) return S.status === 'setup' ? '<p>Fill in the levels and open picks first.</p>' : `<h2>Start the event</h2><p style="margin:8px 0 14px">This locks everyone's picks and shows them to the whole pool. Do it right before the first match. ${S.people.filter(e => S.picks[e.id]?.done ?? E.complete(S, S.picks[e.id])).length} of ${S.people.length} people have finished their picks.${S.asks.length ? ` ${S.asks.length} still need approval.` : ''}</p><button class="go" data-act="lock" data-id="1">Lock picks and start</button>`;
+    if (!S.locked) return S.status === 'setup' ? '<p>Fill in the levels and open picks first.</p>' : `<h2>Start the event</h2><p style="margin:8px 0 14px">This locks everyone's picks and shows them to the whole pool. Do it right before the first match. ${S.people.filter(e => S.picks[e.id]?.done ?? E.complete(S, S.picks[e.id])).length} of ${S.people.length} people have finished their picks.${S.asks.length ? ` ${S.asks.length} still need approval.` : ''}</p><button class="go" data-act="lock" data-id="1">Lock picks and start</button><p class="dim" style="margin:28px 0 8px">Opened too soon? This shuts sign-ups until you open them again. Nobody loses their picks.</p><button data-act="closePicks" class="${sure('close', 'hot', '')}">${sure('close', 'Yes, close picks', 'Close picks for now')}</button>`;
     const k = curK(), ev = E.sec(S, k);
     return `<h2>Which event?</h2>${chips()}<h2 style="margin-top:24px">Read results from pictures</h2><p style="margin:8px 0">Screenshot the ${esc(ev.name)} bracket or standings in the Cornhole App. It finds your ${ev.levels * ev.per} and where they finished, you check it, and the points fill in. Send it again later and the new finishes replace the old ones.</p>
     <div class="panel"><div>${picBtn(k, 'Choose pictures')}</div>${ui.rows?.job === k ? review() : ''}</div>
@@ -343,7 +343,8 @@ const on = {
     const what = ev.team ? 'teams' : 'players', put = names.filter(Boolean).length;
     if (await send('names', { k, names }, `Saved ${put} ${what} in ${out.grid.filter(g => g.length).length} levels${out.left > 0 ? `. ${out.left} didn't fit` : ''}`)) { forget('s' + k + '*', 'pool' + k); render(); }
   },
-  openPicks: d => send('open', { on: !!d.id }, d.id ? 'Picks are open' : 'Hidden from players'),
+  openPicks: async () => { if (S.status !== 'setup' || opening) return; opening = true; try { if (await send('open', { on: true }, 'Picks are open. Now send out the link')) { ui.tab = 'people'; render(); scrollTo(0, 0); } } finally { opening = false; } },
+  closePicks: () => ask('close') && send('open', { on: false }, 'Picks are closed'),
   lock: d => send('lock', { on: !!d.id }, d.id ? 'Picks are locked. Game on' : 'Picks are open again'),
   finish: d => send('finish', { on: !!d.id }, d.id ? 'Event finished' : 'Event reopened'),
   kick: d => ask('k' + d.id) && send('kick', { id: d.id }, 'Deleted'), dropHost: d => ask('h' + d.id) && send('dropHost', { id: d.id }),
@@ -359,7 +360,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act],[data-go]'); if (!b) return;
   const d = b.dataset;
   if (d.go) { location.hash = d.go; return; }
-  if (!['remove', 'kick', 'dropHost', 'dropSec'].includes(d.act)) ui.sure = '';
+  if (!['remove', 'closePicks', 'kick', 'dropHost', 'dropSec'].includes(d.act)) ui.sure = '';
   if (local[d.act]) { local[d.act](d); render(); } else on[d.act]?.(d);
 });
 document.addEventListener('submit', async e => {
