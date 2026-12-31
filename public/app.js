@@ -28,7 +28,12 @@ const art = e => { const p = e && picOf(e); return p ? `<img class="biglogo post
 
 /* talking to the server, or to the pretend one in the preview */
 async function call(op, a = {}, e = ui.ev) {
-  const res = await fetch('api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, a, e }) });
+  let res;
+  // Bad signal: saving picks and refreshing are safe to repeat, so try those again before giving up
+  for (let i = 0; !res; i++) try { res = await fetch('api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, a, e }) }); } catch {
+    if (!['get', 'pick'].includes(op) || i >= 2) throw Error(op === 'pick' ? 'Your picks did NOT go through. Check your signal and tap Submit again.' : 'Could not reach the site. Check your signal and try again.');
+    await new Promise(r => setTimeout(r, 900 * (i + 1)));
+  }
   const j = await res.json().catch(() => ({ error: 'Could not reach the server. Check your signal.' }));
   if (!res.ok) throw Error(j.error || 'Something went wrong. Try again.');
   return j;

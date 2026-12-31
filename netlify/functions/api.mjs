@@ -227,6 +227,7 @@ const top = {
 };
 
 export default async req => {
+  let what = '';
   const now = Date.now();
   const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
   const say = (o, status = 200) => new Response(JSON.stringify(o), { status, headers });
@@ -240,7 +241,7 @@ export default async req => {
   try {
     const raw = await req.text(); if (raw.length > 5.9e6) fail('Those pictures are too big. Send fewer at a time.');
     let b; try { b = JSON.parse(raw); } catch { fail('Bad request.'); }
-    const { op = 'get', a = {}, e } = b || {};
+    const { op = 'get', a = {}, e } = b || {}; what = String(op).slice(0, 20);
     let u = await whoIs(req, now), x = await readIndex();
     const dev = u ? null : devOf(req);
     let pl = dev ? (await get('dev:' + dev))?.d : null;
@@ -264,7 +265,7 @@ export default async req => {
     const s = id && await readEvent(id);
     return say({ ...extra, me, setup: !x.hosts.length, chat: x.chat === undefined ? Ops.CHAT : x.chat, list: Ops.listFor(x.list, me, s), main: x.main, hosts: me?.host ? x.hosts : undefined, event: s ? Ops.view(s, me) : null, now: Date.now() });
   } catch (err) {
-    if (err.user) return say({ error: err.message }, 400);
+    if (err.user) { console.log('turned down:', what, err.message); return say({ error: err.message }, 400); }
     console.error(err);
     return say({ error: 'Something went wrong on our side. Try again.' }, 500);
   }
