@@ -94,6 +94,7 @@
     if (!me?.host && (v.mine !== 'in' || s.status === 'setup')) return { id: v.id, event: v.event, status: v.status, locked: v.locked, note: v.note, mine: v.mine, shut: true, secs: [], opts: {}, people: [], picks: {}, stats: {} };
     if (!me?.host) { delete v.pool; delete v.asks; delete v.no; v.people.forEach(p => { delete p.email; delete p.open; }); }
     else [...v.asks, ...v.no].forEach(p => { delete p.dev; });
+    // Before picks lock, everyone only sees their own, hosts too
     if (!s.locked) for (const k in v.picks) if (k !== me?.id) v.picks[k] = { c: {}, n: E.made(s, s.picks[k]), done: E.complete(s, s.picks[k]) };
     return v;
   }

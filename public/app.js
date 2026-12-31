@@ -213,7 +213,7 @@ const H = {
     ${fold('size', `Change ${esc(ev.name)}: name, levels, how many in each`, () => `<p>Making it smaller takes off the names that no longer fit.</p><div class="form"><label>Name<input id="yname${k}" maxlength="40" value="${val('yname' + k, ev.name)}"></label><label>How many levels${pickN('ylevels' + k, ev.levels, 1, 10)}</label><label>Names in each level${pickN('yper' + k, ev.per, 2, 8)}</label></div><div class="row"><button class="go" data-act="saveSec">Save changes</button>${E.secs(S).length > 1 ? `<button data-act="dropSec" class="${sure('sec', 'hot', '')}">${sure('sec', 'Yes, delete ' + esc(ev.name), 'Delete ' + esc(ev.name))}</button>` : ''}</div>`)}`}`;
   },
   results() {
-    if (!S.locked) return S.status === 'setup' ? '<p>Open picks first. You lock them here when the games start.</p>' : `<div class="panel" style="margin-top:0"><h2>${subbed()} of ${S.people.length} have submitted</h2><p style="margin:8px 0 16px">Locking stops all changes and shows everyone's picks to the pool.${S.asks.length ? ` <b>${S.asks.length} still need approval.</b>` : ''}</p><button class="go big" data-act="lock" data-id="1">Lock picks and start</button></div>
+    if (!S.locked) return S.status === 'setup' ? '<p>Open picks first. You lock them here when the games start.</p>' : `<div class="panel" style="margin-top:0"><h2>${subbed()} of ${S.people.length} have submitted</h2><p style="margin:8px 0 16px">Locking stops all changes and shows everyone's picks to the pool.${S.asks.length ? ` <b>${S.asks.length} still need approval.</b>` : ''}</p>${ui.sure === 'lock' ? `<div class="sure" role="alert"><h2>Are you sure?</h2><p>Nobody can change their picks after this.</p><div class="two2"><button class="go" data-act="lock" data-id="1">Yes, lock picks</button><button data-act="nah">No, go back</button></div></div>` : '<button class="go big" data-act="lock" data-id="1">Lock picks and start</button>'}</div>
     ${fold('shut', 'Opened too soon? Close picks', () => `<p style="margin-bottom:12px">This shuts sign-ups until you open them again. Nobody loses their picks.</p><button data-act="closePicks" class="${sure('close', 'hot', '')}">${sure('close', 'Yes, close picks', 'Close picks for now')}</button>`)}`;
     const k = curK(), ev = E.sec(S, k);
     return `${chips()}<div class="panel"><h2>Read a bracket</h2><p style="margin:8px 0 14px">Screenshot the ${esc(ev.name)} bracket or standings and send it here. You check it before it counts.</p><div>${picBtn(k, 'Choose pictures')}</div>${ui.rows?.job === k ? review() : ''}</div>
@@ -234,7 +234,8 @@ const H = {
   players() {
     const all = E.slots(S).length;
     return `${fold('addp', 'Add someone yourself', () => `<form id="addform"><div class="form"><label>Name<input id="aname" maxlength="24" autocomplete="off" value="${val('aname', '')}"></label><label>Email<input id="amail" type="email" maxlength="120" autocomplete="off" value="${val('amail', '')}"></label></div><button class="go">Add person</button><p class="stat" style="margin-top:10px">They open the link, type that same email and start picking. No waiting.</p></form>`)}
-    <h2 class="gap">In the pool (${S.people.length})</h2><ul class="list tl big2">${S.people.map(e => { const p = S.picks[e.id], n = p ? p.n ?? E.made(S, p) : 0, ok = n === all && n; return `<li><span class="grow"><b>${esc(e.name)}</b><br><span class="stat">${esc(e.email || 'Host')}</span></span><span class="st ${ok ? 'ok' : ''}">${ok ? 'Picks in' : n ? `${n} of ${all}` : e.open ? 'Not opened' : 'No picks'}</span><button data-act="kick" data-id="${esc(e.id)}" class="${sure('k' + e.id, 'hot', '')}">${sure('k' + e.id, 'Yes, delete', 'Delete')}</button></li>`; }).join('') || '<li class="dim">Nobody yet.</li>'}</ul>`;
+    <h2 class="gap">In the pool (${S.people.length})</h2><p style="margin:4px 0 12px">${S.locked ? 'Tap a name to see their picks.' : 'Picks stay hidden from everyone, hosts too, until you lock them.'}</p><div class="menu">${S.people.map(e => { const p = S.picks[e.id], n = p ? p.n ?? E.made(S, p) : 0, ok = n === all && n, o = ui.open === e.id;
+      return `<div class="fold who ${o ? 'on' : ''}"><button data-act="open" data-id="${esc(e.id)}" aria-expanded="${o}"><span><b>${esc(e.name)}</b><small>${ok ? 'Picks are in' : n ? `${n} of ${all} levels done` : e.open ? "Hasn't opened the link yet" : 'No picks yet'}</small></span><svg width="20" height="12" viewBox="0 0 20 12" aria-hidden="true"><path d="M2 2l8 8 8-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${o ? `<div><p class="stat">${esc(e.email || 'Host')}</p>${S.locked && n ? E.secs(S).map(x => { const ls = E.slots(S).filter(l => l[0] === x.k); return ls.length ? `<h3 class="ph">${esc(x.name)}</h3><div class="pk">${ls.map(l => `<div><b>Level ${+l[1] + 1}</b>${E.valid(S, l, p.c[l]) ? `<ol>${p.c[l].map(q => `<li>${esc(S.opts[q])}</li>`).join('')}</ol>` : '<p class="stat">Not done</p>'}</div>`).join('')}</div>` : ''; }).join('') : ''}<button style="margin-top:16px" data-act="kick" data-id="${esc(e.id)}" class="${sure('k' + e.id, 'hot', '')}">${sure('k' + e.id, 'Yes, take them out', 'Take them out of the pool')}</button></div>` : ''}</div>`; }).join('') || '<div class="card none"><b>Nobody yet</b></div>'}</div>`;
   },
   settings() {
     return `${fold('chat', 'Messenger button', () => `<form id="chatform"><p>Shows a Message button on the sign-up page.</p><div class="form"><label>Who they're messaging<input id="cwho" maxlength="24" value="${val('cwho', R.chat?.who ?? 'Crabtree')}"></label><label>Facebook or Messenger link<input id="curl" autocomplete="off" maxlength="200" placeholder="facebook.com/yourname" value="${val('curl', R.chat?.url)}"></label></div><div class="row"><button class="go">Save</button>${R.chat ? chatBtn().replace('Message ' + esc(R.chat.who || 'the host'), 'Try it') : ''}</div></form>`)}
@@ -342,6 +343,8 @@ const local = {
   open: d => { ui.open = ui.open === d.id ? '' : d.id; }, tab: d => { ui.tab = d.id; ui.open = ''; ui.fold = {}; scrollTo(0, 0); }, fold: d => { ui.fold[d.id] = !!d.on; }, kind: d => { ui.k = d.id; },
   dropRow: d => { ui.rows.rows.splice(d.id, 1); }, tossRows: () => { ui.rows = null; }
 };
+let lockAt = 0;
+const doLock = d => send('lock', { on: !!d.id }, d.id ? 'Picks are locked. Game on' : 'Picks are open again');
 const on = {
   see: d => { ui.ev = d.id; ui.pend = {}; scrollTo(0, 0); return send('get'); },
   work: d => { ui.ev = d.id; ui.tab = 'menu'; ui.fold = {}; scrollTo(0, 0); ui.rows = null; ui.pend = {}; ui.f = {}; return send('get'); },
@@ -373,7 +376,9 @@ const on = {
   },
   openPicks: async () => { if (S.status !== 'setup' || opening) return; opening = true; try { if (await send('open', { on: true }, 'Picks are open. Now send out the link')) { ui.tab = 'people'; render(); scrollTo(0, 0); } } finally { opening = false; } },
   closePicks: () => ask('close') && send('open', { on: false }, 'Picks are closed'),
-  lock: d => send('lock', { on: !!d.id }, d.id ? 'Picks are locked. Game on' : 'Picks are open again'),
+  // Locking takes two taps, and a fast double tap doesn't count as the second one
+  lock: d => { if (d.id && ui.sure !== 'lock') { lockAt = Date.now(); return ask('lock'); } if (d.id && Date.now() - lockAt < 700) return; ui.sure = ''; return doLock(d); },
+  nah: () => { ui.sure = ''; render(); },
   finish: d => send('finish', { on: !!d.id }, d.id ? 'Event finished' : 'Event reopened'),
   kick: d => ask('k' + d.id) && send('kick', { id: d.id }, 'Deleted'), dropHost: d => ask('h' + d.id) && send('dropHost', { id: d.id }),
   approve: d => send('approve', { id: d.id }, 'Approved. They can pick now'), approveAll: () => send('approve', { all: true }, j => `Approved ${j.out.n}`), deny: d => send('deny', { id: d.id }, 'Turned down'),
@@ -388,7 +393,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act],[data-go]'); if (!b) return;
   const d = b.dataset;
   if (d.go) { location.hash = d.go; return; }
-  if (!['remove', 'closePicks', 'kick', 'dropHost', 'dropSec'].includes(d.act)) ui.sure = '';
+  if (!['remove', 'lock', 'closePicks', 'kick', 'dropHost', 'dropSec'].includes(d.act)) ui.sure = '';
   if (local[d.act]) { local[d.act](d); render(); } else on[d.act]?.(d);
 });
 document.addEventListener('submit', async e => {
