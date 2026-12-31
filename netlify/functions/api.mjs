@@ -129,6 +129,7 @@ const top = {
   // A player asks to join. This phone gets a private key; it can pick once a host approves the request.
   async ask(a, me, now, req, e) {
     if (me?.host) fail('You\'re a host, so you can already pick.');
+    { const x = await readIndex(), l = x.list.find(l => l.id === e); if (!l || l.status === 'setup' && l.id !== x.main) fail('This event isn\'t open yet.'); }
     let dev = devOf(req), who = dev && (await get('dev:' + dev))?.d, t;
     if (!who) {
       const name = text(a.name, 24), email = text(a.email, 120).toLowerCase();
@@ -258,7 +259,7 @@ export default async req => {
       const { d, out } = await change(eventKey(e), s => Ops.run(s, me, op, a, now) || {});
       await saveSummary(d); if (me.host) await saveSeason(d); extra.out = out; x = await readIndex();
     }
-    const ok = id => x.list.some(l => l.id === id && (l.status !== 'setup' || me?.host));
+    const ok = id => x.list.some(l => l.id === id && (l.status !== 'setup' || l.id === x.main || me?.host));
     const id = [view, x.main, ...x.list.map(l => l.id)].find(ok);
     const s = id && await readEvent(id);
     return say({ ...extra, me, setup: !x.hosts.length, chat: x.chat === undefined ? Ops.CHAT : x.chat, list: Ops.listFor(x.list, me, s), main: x.main, hosts: me?.host ? x.hosts : undefined, event: s ? Ops.view(s, me) : null, now: Date.now() });

@@ -8,7 +8,6 @@
   const player = {
     pick(s, me, a, now) { E.pick(s, me, a.c, now); },
     ask(s, me) {
-      if (s.status === 'setup') fail('This event isn\'t open yet.');
       if (s.locked) fail('This event already started.');
       if (s.no.some(x => x.id === me.id)) fail('A host didn\'t approve this one. Reach out to them if that\'s a mistake.');
       const mine = s.people.find(x => x.id === me.id); if (mine) { delete mine.open; return; }
@@ -91,7 +90,8 @@
     const v = JSON.parse(JSON.stringify(s));
     v.mine = !me ? '' : s.people.some(p => p.id === me.id) ? 'in' : s.asks.some(p => p.id === me.id) ? 'wait' : s.no.some(p => p.id === me.id) ? 'no' : '';
     // Nobody sees teams, players, people or scores until a host approves them for this tourney
-    if (!me?.host && v.mine !== 'in') return { id: v.id, event: v.event, status: v.status, locked: v.locked, note: v.note, mine: v.mine, shut: true, secs: [], opts: {}, people: [], picks: {}, stats: {} };
+    // or before picks open
+    if (!me?.host && (v.mine !== 'in' || s.status === 'setup')) return { id: v.id, event: v.event, status: v.status, locked: v.locked, note: v.note, mine: v.mine, shut: true, secs: [], opts: {}, people: [], picks: {}, stats: {} };
     if (!me?.host) { delete v.pool; delete v.asks; delete v.no; v.people.forEach(p => { delete p.email; delete p.open; }); }
     else [...v.asks, ...v.no].forEach(p => { delete p.dev; });
     if (!s.locked) for (const k in v.picks) if (k !== me?.id) v.picks[k] = { c: {}, n: E.made(s, s.picks[k]), done: E.complete(s, s.picks[k]) };

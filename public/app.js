@@ -2,7 +2,7 @@
 const E = Engine, $ = s => document.querySelector(s), KEY = 'crabcakes-demo-6';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 let R = null, S = null, me = null, demo = false, D = null, busy = false, seen = '', toastT, sample;
-let ui = { open: '', sure: '', tab: 'list', f: {}, k: 't', rows: null, ev: null, pend: {}, st: 'event', jname: '', jmail: '' }, reading = false, season = null;
+let ui = { open: '', sure: '', tab: 'menu', fold: {}, f: {}, k: 't', rows: null, ev: null, pend: {}, st: 'event', jname: '', jmail: '' }, reading = false, season = null;
 
 /* helpers */
 const day = d => { const x = new Date(d + 'T12:00'); return isNaN(x) ? '' : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
@@ -55,7 +55,7 @@ function sampleResults(s) {
 }
 function demoCall(op, a = {}, e = ui.ev) {
   const meNow = () => D.as === 'host' ? { id: 'you', name: 'You', host: true } : D.player;
-  const find = id => D.evs.find(x => x.id === id), ok = s => s && (s.status !== 'setup' || D.as === 'host'), extra = {}; let s = find(e);
+  const find = id => D.evs.find(x => x.id === id), ok = s => s && (s.status !== 'setup' || s.id === D.main || D.as === 'host'), extra = {}; let s = find(e);
   const host = () => D.as === 'host' || E.fail('Only a host can do that.');
   if (op === 'as') D.as = a.who;
   else if (op === 'login') D.as = 'host';
@@ -99,7 +99,7 @@ async function poll() {
   if (!demo && !busy && !document.hidden) try { if (take(await call('get'))) render(); } catch {}
   next();
 }
-function next() { clearTimeout(pollT); if (!demo) pollT = setTimeout(poll, S?.mine === 'wait' ? 6000 : S?.status === 'live' || me?.host ? 15000 : 30000); }
+function next() { clearTimeout(pollT); if (!demo) pollT = setTimeout(poll, S?.mine === 'wait' ? 6000 : S?.status === 'live' || me?.host ? 8000 : 30000); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && R) poll(); });
 
 /* screens */
@@ -115,9 +115,10 @@ const howto = () => { const odd = S ? E.secs(S).filter(e => e.per !== 4) : [];
   <ul class="facts"><li>1st means the best finish <b>in that level</b>, not the whole tourney.</li>${odd.map(e => `<li>${esc(e.name)} has ${e.per} names in a level, so getting 1st right is worth ${e.per}, then one less each spot.</li>`).join('')}<li>If two in a level finish tied, either order counts.</li><li>All your levels add up. Most points wins.</li><li>Tied at the end? Most 1sts right wins, then whoever submitted first.</li></ul></div></section>`; };
 // Asking to play, waiting, or turned down
 const chatBtn = () => R.chat ? `<a class="chat" href="${esc(R.chat.url)}" target="_blank" rel="noopener"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4.500V17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg>Message ${esc(R.chat.who || 'the host')}</a>` : '';
-const joinCard = () => S.mine === 'wait' ? `<div class="join" role="status"><h2>You're on the list, ${esc(me.name)}</h2><p>You can pick as soon as a host approves you. This page updates by itself.${demo ? ' In this preview, switch to the host at the top and approve yourself.' : ''}</p>${chatBtn()}</div>`
+const joinCard = () => S.mine === 'in' ? `<div class="join" role="status"><h2>You're in, ${esc(me.name)}</h2><p>Picks aren't open yet. Come back to this page to make yours once they are.</p>${chatBtn()}</div>`
+  : S.mine === 'wait' ? `<div class="join" role="status"><h2>You're on the list, ${esc(me.name)}</h2><p>${S.status === 'setup' ? 'A host has to approve you, then you can pick once picks open.' : 'You can pick as soon as a host approves you.'} This page updates by itself.${demo ? ' In this preview, switch to the host at the top and approve yourself.' : ''}</p>${chatBtn()}</div>`
   : S.mine === 'no' ? `<div class="join"><h2>Not approved for this one</h2><p>Reach out if you think that's a mistake.</p>${chatBtn()}</div>`
-  : `<form class="join" id="askform">${me ? '' : `<label>Your name<input id="jname" autocomplete="name" maxlength="24" value="${val('jname', '')}"></label><label>Email<input id="jmail" type="email" autocomplete="email" maxlength="120" value="${val('jmail', '')}"></label>`}<button class="go big">Ask to play</button><p>${me ? `You'll ask as ${esc(me.name)}. ` : ''}A host approves you, then you make your picks.</p>${chatBtn()}</form>`;
+  : `<form class="join" id="askform">${me ? '' : `<label>Your name<input id="jname" autocomplete="name" maxlength="24" value="${val('jname', '')}"></label><label>Email<input id="jmail" type="email" autocomplete="email" maxlength="120" value="${val('jmail', '')}"></label>`}<button class="go big">Ask to play</button><p>${me ? `You'll ask as ${esc(me.name)}. ` : ''}A host approves you, then you make your picks.${S.status === 'setup' ? ' Picks open soon.' : ''}</p>${chatBtn()}</form>`;
 const pts = n => n + (n === 1 ? ' pt' : ' pts');
 const canPick = () => !!me && (me.host || S.mine === 'in');
 const V = {
@@ -166,56 +167,82 @@ const V = {
   },
   host() {
     if (!me?.host) return V.login();
-    const T = [['list', 'Tourneys'], ['levels', 'Names'], ['results', 'Results'], ['people', 'People']];
-    const next = S && (S.asks.length ? ['people', `Approve ${S.asks.length} ${S.asks.length > 1 ? 'people' : 'person'}`] : E.slots(S).length < E.secs(S).reduce((t, e) => t + e.levels, 0) && !S.locked ? ['levels', 'Put the names in'] : S.status === 'setup' ? ['levels', 'Open picks'] : S.status === 'open' ? ['results', 'Start the event'] : S.status === 'live' ? ['results', 'Put in results'] : null);
-    return `<section class="sun"><div class="wrap"><h1>${S && ui.tab !== 'list' ? esc(S.event.name) : 'Host'}</h1><p style="margin-top:8px">${S ? `${ui.tab === 'list' ? 'Working on ' + esc(S.event.name) + '. ' : ''}${STATUS[S.status]}, ${S.people.length} people in.` : 'Add your first tourney.'}</p>${S?.status === 'setup' && E.slots(S).length ? `<button class="big" style="margin-top:14px" data-act="openPicks">Open picks now</button><p style="margin-top:8px">Picks are closed. Nobody can sign up until you tap this.</p>` : next && next[0] !== ui.tab ? `<button style="margin-top:14px" data-act="tab" data-id="${next[0]}">Next: ${next[1]}</button>` : ''}</div></section>
-    <section><div class="wrap"><div class="tabs" role="group" aria-label="Host sections">${T.map(([k, t]) => `<button data-act="tab" data-id="${k}" aria-pressed="${ui.tab === k}">${t}${k === 'people' && asking() ? ` (${asking()})` : ''}</button>`).join('')}</div>${S || ui.tab === 'list' ? H[ui.tab]() : '<p>Add a tourney first.</p>'}</div></section>`;
+    if (!S) ui.tab = 'tourneys';
+    const t = ui.tab, up = S && S.status === 'setup', ready = S ? E.slots(S).length : 0, all = S ? E.secs(S).reduce((n, e) => n + e.levels, 0) : 0, n = S?.asks.length || 0, inn = S?.people.length || 0, done = S ? subbed() : 0;
+    if (t !== 'menu') return `<section class="sun slim"><div class="wrap"><button class="back" data-act="tab" data-id="menu"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Host menu</button><h1>${t === 'results' && !S.locked ? 'Lock picks' : PAGES[t]}</h1></div></section><section class="list1"><div class="wrap">${H[t]()}</div></section>`;
+    const big = up ? (ready ? '<button class="big" data-act="openPicks">Open picks now</button><p>People can sign up now. They won\'t see names or pick until you open.</p>' : '<p>People can sign up now. Put the names in, then open picks.</p>')
+      : S.status === 'open' ? '<button class="big" data-act="copy">Copy the link to send</button>' : '';
+    const go = (id, title, sub, hot) => `<button class="go2 ${hot ? 'hot' : ''}" data-act="tab" data-id="${id}"><span><b>${title}</b><small>${sub}</small></span><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+    return `<section class="sun slim"><div class="wrap ctl"><h1>${esc(S.event.name)}</h1><p><b>${{ setup: 'Picks are closed', open: 'Picks are open', live: 'Picks are locked, games on', over: 'Finished' }[S.status]}</b></p>${big}</div></section>
+    <section class="list1"><div class="wrap menu">
+      ${go('people', 'Approve people', n ? `${n} waiting on you` : 'Nobody is waiting', n)}
+      ${go('players', 'Players', `${inn} in, ${done} submitted picks`)}
+      ${go('levels', 'Names and levels', ready >= all ? `All ${all} levels are ready` : `${ready} of ${all} levels ready`, !ready)}
+      ${go('results', S.locked ? 'Results' : 'Lock picks', S.locked ? (S.status === 'over' ? 'Finished' : `${E.decided(S).length} of ${E.slots(S).length} levels scored`) : 'Do this right before the first match')}
+      ${go('tourneys', 'Tourneys', 'Switch, add, edit or put up a picture')}
+      ${go('settings', 'Settings', 'Hosts, Messenger button, password')}
+    </div></section>`;
   }
 };
+const PAGES = { people: 'Approve people', players: 'Players', levels: 'Names and levels', results: 'Results', tourneys: 'Tourneys', settings: 'Settings' };
+const subbed = () => S.people.filter(e => S.picks[e.id]?.done ?? E.complete(S, S.picks[e.id])).length;
+// A big row that opens in place, for things you only need now and then
+const fold = (id, title, body, open) => { const o = ui.fold[id] ?? !!open; return `<div class="fold ${o ? 'on' : ''}"><button data-act="fold" data-id="${id}" data-on="${o ? '' : 1}" aria-expanded="${o}"><b>${title}</b><svg width="20" height="12" viewBox="0 0 20 12" aria-hidden="true"><path d="M2 2l8 8 8-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${o ? `<div>${body()}</div>` : ''}</div>`; };
 const pickN = (id, v, lo, hi) => `<select id="${id}">${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).map(n => `<option ${+(ui.f[id] ?? v) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
 const evForm = (k, e, btn) => `<div class="form"><label>Name<input id="${k}name" maxlength="60" value="${val(k + 'name', e.name)}"></label><label>City<input id="${k}place" maxlength="60" value="${val(k + 'place', e.place)}"></label><label>First day<input id="${k}date" type="date" value="${val(k + 'date', e.date)}"></label><label>Last day<input id="${k}end" type="date" value="${val(k + 'end', e.end)}"></label></div>${btn}`;
 const H = {
-  list() {
-    return `<h2>Tourneys</h2><p style="margin:8px 0">Players only see the one on the home page. Others show up for them once you put names in.</p><ul class="list sched tl">${R.list.map(e => `<li><b>${when(e)}</b><span class="grow">${esc(e.name)}<br><span class="stat">${STATUS[e.status]}, ${e.levels} of ${e.all} levels ready, ${e.people} in${e.asks ? `, <b style="color:#fff">${e.asks} waiting</b>` : ''}</span></span>${e.id === R.main ? '<span class="tag">On the home page</span>' : `<button data-act="main" data-id="${e.id}">Put on home page</button>`}<button class="${S?.id === e.id ? 'go' : ''}" data-act="work" data-id="${e.id}">${S?.id === e.id ? 'Working on this' : 'Work on this'}</button></li>`).join('')}</ul>
-    <div class="panel"><h3>Add a tourney</h3>${evForm('n', {}, '<button class="go" data-act="create">Add tourney</button>')}</div>
-    ${S ? `<div class="panel"><h3>Edit ${esc(S.event.name)}</h3>${evForm('e', S.event, '<button data-act="event">Save changes</button>')}
-    <div class="row" style="margin-top:18px">${picOf({ ...S.event, id: S.id }) ? `<img class="thumb" src="${esc(picOf({ ...S.event, id: S.id }))}" alt="">` : ''}<label class="file">${picOf({ ...S.event, id: S.id }) ? 'Change picture' : 'Add a picture'}<input type="file" id="evpic" accept="image/*"></label>${picOf({ ...S.event, id: S.id }) ? '<button data-act="noPic">Remove picture</button>' : ''}</div>
-    <label style="margin-top:18px">Message on the home page<input id="note1" maxlength="240" value="${val('note1', S.note)}" placeholder="Picks close Friday at 9 AM"></label><div class="row" style="margin-top:12px"><button data-act="note">Post message</button><button class="${sure('del', 'hot', '')}" data-act="remove" data-id="${S.id}">${sure('del', 'Yes, delete this tourney', 'Delete this tourney')}</button></div></div>` : ''}`;
+  tourneys() {
+    const pic = S && picOf({ ...S.event, id: S.id });
+    return `${S ? `<div class="panel" style="margin-top:0"><p class="stat">You're working on</p><h2>${esc(S.event.name)}</h2><p style="margin:4px 0 14px">${S.id === R.main ? 'This is the one on the home page.' : 'Not on the home page.'}</p>${S.id === R.main ? '' : `<button class="go big" style="margin-bottom:12px" data-act="main" data-id="${S.id}">Put it on the home page</button>`}
+    ${fold('pic', pic ? 'Change the picture' : 'Add a picture', () => `${pic ? `<img class="biglogo poster" style="max-height:200px" src="${esc(pic)}" alt="">` : ''}<div class="row" style="margin-top:12px"><label class="file">${pic ? 'Pick a new picture' : 'Pick a picture'}<input type="file" id="evpic" accept="image/*"></label>${pic ? '<button data-act="noPic">Remove picture</button>' : ''}</div>`)}
+    ${fold('note', 'Message on the home page', () => `<label>Message<input id="note1" maxlength="240" value="${val('note1', S.note)}" placeholder="Picks close Friday at 9 AM"></label><button class="go" style="margin-top:12px" data-act="note">Post message</button>`)}
+    ${fold('edit', 'Change the name, city or dates', () => evForm('e', S.event, '<button class="go" data-act="event">Save changes</button>'))}
+    ${fold('del', 'Delete this tourney', () => `<p style="margin-bottom:12px">This takes out its names, players and picks for good.</p><button class="${sure('del', 'hot', '')}" data-act="remove" data-id="${S.id}">${sure('del', 'Yes, delete this tourney', 'Delete this tourney')}</button>`)}</div>` : ''}
+    ${fold('new', 'Add a tourney', () => evForm('n', {}, '<button class="go" data-act="create">Add tourney</button>'), !S)}
+    <h2 class="gap">Switch to another one</h2><div class="menu" style="margin-top:12px">${R.list.filter(e => e.id !== S?.id).map(e => `<button class="go2" data-act="work" data-id="${e.id}"><span><b>${esc(e.name)}</b><small>${[when(e), STATUS[e.status], e.asks ? `${e.asks} waiting` : ''].filter(Boolean).join(', ')}</small></span></button>`).join('') || '<p>This is the only one.</p>'}</div>`;
   },
   levels() {
     const k = curK(), ev = E.sec(S, k), pool = S.pool?.[k] || [], what = ev.team ? 'teams' : 'players', size = ev.levels * ev.per, cur = E.ids(S, k).map(o => ui.f['s' + o] ?? S.opts[o] ?? ''), used = cur.map(E.key), full = cur.filter(Boolean).length;
-    return `<h2>Events in this tourney</h2>${chips(true)}
-    ${S.locked ? '' : `<div class="panel"><h3>Paste the ${esc(ev.name)} list</h3><p>Put Level 1, Level 2 and so on above each group and it sorts them for you. No levels on it? List them best to worst and it goes ${ev.per} at a time.</p><textarea id="pool${k}" rows="8" aria-label="The list" placeholder="${ev.team ? 'Level 1&#10;Dale Rucker / Marcus Teel&#10;Cody Lankford / Trey Boudreau' : 'Level 1&#10;Dale Rucker&#10;Marcus Teel'}">${val('pool' + k, '')}</textarea><div class="row" style="margin-top:12px"><button class="go" data-act="fill">Fill the levels</button>${picBtn('pool-' + k, 'Read from screenshots')}</div></div>`}
-    <h3 class="gap">${S.locked ? 'The levels' : 'The levels'}</h3><p style="margin:8px 0 4px">${ev.per} ${what} in each level, favorites in Level 1.${pool.length && !S.locked ? ' Start typing and names from your list pop up.' : ''} ${S.locked ? 'The event started, so only fix spelling here.' : 'If you swap a name after picks open, anyone who already saved that level gets asked to set it again.'}</p>
+    return `${chips(true)}
+    ${S.locked ? '' : fold('paste' + k, `Paste the ${esc(ev.name)} list`, () => `<p>Put Level 1, Level 2 and so on above each group and it sorts them for you. No levels on it? List them best to worst and it goes ${ev.per} at a time.</p><textarea id="pool${k}" rows="8" aria-label="The list" placeholder="${ev.team ? 'Level 1&#10;Dale Rucker / Marcus Teel&#10;Cody Lankford / Trey Boudreau' : 'Level 1&#10;Dale Rucker&#10;Marcus Teel'}">${val('pool' + k, '')}</textarea><div class="row" style="margin-top:12px"><button class="go" data-act="fill">Fill the levels</button>${picBtn('pool-' + k, 'Read from screenshots')}</div>`, !full || reading || ui.f['pool' + k])}
+    <p style="margin:16px 0 4px">${S.locked ? 'Games are on, so only fix spelling here.' : S.status === 'open' ? 'Swap a name now and anyone who already submitted has to set that level again.' : 'Favorites go in Level 1. Change any name, then save.'}</p>
     <div class="lvls">${[...Array(ev.levels).keys()].map(l => `<fieldset><legend>Level ${l + 1}</legend>${[...Array(ev.per).keys()].map(i => { const o = k + l + i; return `<input id="s${o}" list="poolnames" maxlength="84" autocomplete="off" aria-label="Level ${l + 1}, choice ${i + 1}" placeholder="${!ev.team ? 'Player' : 'Player / Partner'}" value="${val('s' + o, S.opts[o])}">`; }).join('')}</fieldset>`).join('')}</div>
     <datalist id="poolnames">${pool.filter(n => !used.includes(E.key(n))).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-    <div class="row" style="margin-top:16px"><button class="go" data-act="saveNames">Save these ${what}</button>${S.status === 'setup' ? `<button data-act="openPicks" ${E.slots(S).length ? '' : 'disabled'}>Open picks now</button>` : S.status === 'open' ? '<b>Picks are open</b>' : ''}</div>${S.locked ? '' : `<div class="panel"><h3>Add an event</h3><p>For extras like Bounty Singles. It shows up with its own levels and adds to everyone's total.</p><div class="form"><label>Name<input id="xname" maxlength="40" value="${val('xname', '')}" placeholder="Bounty Singles"></label><label>Type<select id="xteam"><option value="">Singles players</option><option value="1" ${ui.f.xteam ? 'selected' : ''}>Doubles teams</option></select></label><label>How many levels${pickN('xlevels', 5, 1, 10)}</label><label>Names in each level${pickN('xper', 4, 2, 8)}</label></div><button class="go" data-act="addSec">Add event</button></div>
-    <div class="panel"><h3>Change ${esc(ev.name)}</h3><p>Making it smaller takes off the names that no longer fit.</p><div class="form"><label>Name<input id="yname${k}" maxlength="40" value="${val('yname' + k, ev.name)}"></label><label>How many levels${pickN('ylevels' + k, ev.levels, 1, 10)}</label><label>Names in each level${pickN('yper' + k, ev.per, 2, 8)}</label></div><div class="row"><button data-act="saveSec">Save changes</button>${E.secs(S).length > 1 ? `<button data-act="dropSec" class="${sure('sec', 'hot', '')}">${sure('sec', 'Yes, delete ' + esc(ev.name), 'Delete ' + esc(ev.name))}</button>` : ''}</div></div>`}`;
+    <button class="go big" style="display:block;margin:18px auto 26px" data-act="saveNames">Save these ${what}</button>${S.locked ? '' : `
+    ${fold('add', 'Add an event, like Bounty Singles', () => `<p>It gets its own levels and adds to everyone's total.</p><div class="form"><label>Name<input id="xname" maxlength="40" value="${val('xname', '')}" placeholder="Bounty Singles"></label><label>Type<select id="xteam"><option value="">Singles players</option><option value="1" ${ui.f.xteam ? 'selected' : ''}>Doubles teams</option></select></label><label>How many levels${pickN('xlevels', 5, 1, 10)}</label><label>Names in each level${pickN('xper', 4, 2, 8)}</label></div><button class="go" data-act="addSec">Add event</button>`)}
+    ${fold('size', `Change ${esc(ev.name)}: name, levels, how many in each`, () => `<p>Making it smaller takes off the names that no longer fit.</p><div class="form"><label>Name<input id="yname${k}" maxlength="40" value="${val('yname' + k, ev.name)}"></label><label>How many levels${pickN('ylevels' + k, ev.levels, 1, 10)}</label><label>Names in each level${pickN('yper' + k, ev.per, 2, 8)}</label></div><div class="row"><button class="go" data-act="saveSec">Save changes</button>${E.secs(S).length > 1 ? `<button data-act="dropSec" class="${sure('sec', 'hot', '')}">${sure('sec', 'Yes, delete ' + esc(ev.name), 'Delete ' + esc(ev.name))}</button>` : ''}</div>`)}`}`;
   },
   results() {
-    if (!S.locked) return S.status === 'setup' ? '<p>Fill in the levels and open picks first.</p>' : `<h2>Start the event</h2><p style="margin:8px 0 14px">This locks everyone's picks and shows them to the whole pool. Do it right before the first match. ${S.people.filter(e => S.picks[e.id]?.done ?? E.complete(S, S.picks[e.id])).length} of ${S.people.length} people have finished their picks.${S.asks.length ? ` ${S.asks.length} still need approval.` : ''}</p><button class="go" data-act="lock" data-id="1">Lock picks and start</button><p class="dim" style="margin:28px 0 8px">Opened too soon? This shuts sign-ups until you open them again. Nobody loses their picks.</p><button data-act="closePicks" class="${sure('close', 'hot', '')}">${sure('close', 'Yes, close picks', 'Close picks for now')}</button>`;
+    if (!S.locked) return S.status === 'setup' ? '<p>Open picks first. You lock them here when the games start.</p>' : `<div class="panel" style="margin-top:0"><h2>${subbed()} of ${S.people.length} have submitted</h2><p style="margin:8px 0 16px">Locking stops all changes and shows everyone's picks to the pool.${S.asks.length ? ` <b>${S.asks.length} still need approval.</b>` : ''}</p><button class="go big" data-act="lock" data-id="1">Lock picks and start</button></div>
+    ${fold('shut', 'Opened too soon? Close picks', () => `<p style="margin-bottom:12px">This shuts sign-ups until you open them again. Nobody loses their picks.</p><button data-act="closePicks" class="${sure('close', 'hot', '')}">${sure('close', 'Yes, close picks', 'Close picks for now')}</button>`)}`;
     const k = curK(), ev = E.sec(S, k);
-    return `<h2>Which event?</h2>${chips()}<h2 style="margin-top:24px">Read results from pictures</h2><p style="margin:8px 0">Screenshot the ${esc(ev.name)} bracket or standings in the Cornhole App. It finds your ${ev.levels * ev.per} and where they finished, you check it, and the points fill in. Send it again later and the new finishes replace the old ones.</p>
-    <div class="panel"><div>${picBtn(k, 'Choose pictures')}</div>${ui.rows?.job === k ? review() : ''}</div>
+    return `${chips()}<div class="panel"><h2>Read a bracket</h2><p style="margin:8px 0 14px">Screenshot the ${esc(ev.name)} bracket or standings and send it here. You check it before it counts.</p><div>${picBtn(k, 'Choose pictures')}</div>${ui.rows?.job === k ? review() : ''}</div>
     ${demo ? '<p style="margin-top:18px"><button data-act="sampleResults">Fill in made-up results to see the standings</button></p>' : ''}
-    <div class="row gap"><h2 class="grow">Type them in</h2></div>
-    <p class="stat">Put in where each one finished in the bracket: 1 for the winner, 5 for 5th, and so on.${ev.team ? " If a team didn't make the bracket or didn't play, put 999." : " If someone didn't play, put 999."} A level scores once everyone in it has a finish.</p>
+    <h2 class="gap">Or type the finishes</h2>
+    <p class="stat">1 for the winner, 5 for 5th. ${ev.team ? "Didn't make the bracket or didn't play" : "Didn't play"}? Put 999. A level scores once all its finishes are in.</p>
     <div class="lvls">${[...Array(ev.levels).keys()].map(n => k + n).filter(l => E.choices(S, l).length).map(l => { const act = E.actual(S, l); return `<fieldset><legend>Level ${+l[1] + 1}</legend>${E.choices(S, l).map(o => { const t = S.stats[o] || {}; return `<div class="rs"><b class="no">${act ? act[o][0] + 1 : ''}</b><span>${esc(S.opts[o])}</span><input id="r${o}place" data-stat="place" data-id="${o}" inputmode="numeric" placeholder="Finish" aria-label="${esc(S.opts[o])}, finish" value="${esc(t.place ?? '')}"></div>`; }).join('')}</fieldset>`; }).join('')}</div>
-    <h2 class="gap">Wrap it up</h2><p style="margin:8px 0 14px">Finishing the event crowns the winner and adds everyone's points to the season standings.</p>
-    <div class="row">${S.status === 'over' ? '<button data-act="finish" data-id="">Reopen the event</button>' : '<button class="go" data-act="finish" data-id="1">Finish the event</button>'}<button data-act="lock" data-id="">Reopen picks</button></div>`;
+    <h2 class="gap">All done?</h2><p style="margin:8px 0 14px">This crowns the winner and adds everyone's points to the season.</p>
+    ${S.status === 'over' ? '<button data-act="finish" data-id="">Reopen the event</button>' : '<button class="go big" data-act="finish" data-id="1">Finish the event</button>'}<div class="gap">${fold('unlock', 'Locked by mistake? Open picks back up', () => '<p style="margin-bottom:12px">Everyone can change their picks again.</p><button data-act="lock" data-id="">Reopen picks</button>')}</div>`;
   },
   people() {
-    const all = E.slots(S).length, who = p => `<span class="grow"><b>${esc(p.name)}</b><br><span class="stat">${esc(p.email || 'Host')}`;
-    return `<div class="panel" style="margin-top:0"><h3>Send this link</h3><p>Text it or post it. People put in their name and email, then show up here for you to approve.</p>${S.status === 'setup' ? '<p style="margin:0">Open picks on the Names tab first, so the link has something to show.</p>' : demo ? '<p style="margin:0">Your real link shows here once the app is live.</p>' : `<div class="row"><input id="share" readonly class="grow" aria-label="Link to send" value="${esc(location.origin + '/?t=' + S.id)}"><button class="go" data-act="copy">Copy link</button></div>`}</div>
-    <div class="row gap names"><h2 class="grow">Waiting for approval${S.asks.length ? ` (${S.asks.length})` : ''}</h2>${S.asks.length > 1 ? '<button class="go" data-act="approveAll">Approve everyone</button>' : ''}</div><ul class="list tl">${S.asks.map(p => `<li>${who(p)}${S.people.some(x => x.email === p.email) ? ', already in from another phone' : ''}</span></span><button class="go" data-act="approve" data-id="${esc(p.id)}" aria-label="Approve ${esc(p.name)}">Approve</button><button data-act="deny" data-id="${esc(p.id)}" aria-label="Turn down ${esc(p.name)}">No</button></li>`).join('') || '<li class="dim">Nobody is waiting.</li>'}</ul>
-    <h2 class="gap">Approved (${S.people.length})</h2><form class="row" id="addform" style="align-items:flex-end;margin:12px 0 4px"><label class="grow" style="flex-basis:180px">Name<input id="aname" maxlength="24" autocomplete="off" value="${val('aname', '')}"></label><label class="grow" style="flex-basis:200px">Email<input id="amail" type="email" maxlength="120" autocomplete="off" value="${val('amail', '')}"></label><button class="go">Add person</button></form><p class="stat" style="margin-bottom:6px">Anyone you add can open the link, type that same email and start picking. No waiting.</p><ul class="list tl">${S.people.map(e => { const p = S.picks[e.id], n = p ? p.n ?? E.made(S, p) : 0; return `<li>${who(e)}, ${n === all && n ? 'picks are in' : n ? `${n} of ${all} levels done` : e.open ? 'hasn\'t opened the link yet' : 'no picks yet'}</span></span><button data-act="kick" data-id="${esc(e.id)}" class="${sure('k' + e.id, 'hot', '')}">${sure('k' + e.id, 'Yes, delete', 'Delete')}</button></li>`; }).join('') || '<li class="dim">Nobody yet.</li>'}</ul>
-    ${S.no.length ? `<h2 class="gap">Turned down</h2><ul class="list tl">${S.no.map(p => `<li>${who(p)}</span></span><button data-act="approve" data-id="${esc(p.id)}">Approve after all</button></li>`).join('')}</ul>` : ''}
-    <form class="panel" id="chatform"><h3>Messenger button</h3><p>Puts a Message button on the sign-up page. Paste a Facebook profile or m.me link.</p><div class="form"><label>Who they're messaging<input id="cwho" maxlength="24" value="${val('cwho', R.chat?.who ?? 'Crabtree')}"></label><label>Facebook or Messenger link<input id="curl" autocomplete="off" maxlength="200" placeholder="facebook.com/yourname" value="${val('curl', R.chat?.url)}"></label></div><div class="row"><button class="go">Save</button>${R.chat ? chatBtn().replace('Message ' + esc(R.chat.who || 'the host'), 'Try it') : ''}</div></form>
-    <h2 class="gap">Hosts</h2><p style="margin:8px 0">Hosts approve people and can do everything on this tab.</p><ul class="list">${(R.hosts || []).map(h => `<li><b class="grow">${esc(h.name)}</b>${R.hosts.length > 1 ? `<button data-act="dropHost" data-id="${esc(h.id)}" class="${sure('h' + h.id, 'hot', '')}">${sure('h' + h.id, 'Yes, remove', 'Remove')}</button>` : ''}</li>`).join('')}</ul>
-    ${demo ? '<p class="dim" style="margin-top:12px">In the live app, you and Crabtree each get your own login here. You get to it with your private link. Players never see a sign-in button.</p><p style="margin-top:14px"><button data-act="restart">Start the preview over</button></p>' : `<form class="panel" id="hostform"><h3>Add a host</h3><p>Make up a password for them. They can change it after they sign in.</p><div class="form"><label>Name<input id="hname" maxlength="24" autocomplete="off" value="${val('hname', '')}"></label><label>Password, 8 characters or more<input id="hpass" type="password" autocomplete="new-password"></label></div><button class="go">Add host</button></form>
-    <form class="panel" id="passform"><h3>Change my password</h3><div class="form"><label>New password<input id="npass" type="password" autocomplete="new-password"></label></div><button>Change password</button></form><p style="margin-top:18px"><button data-act="logout">Sign out</button></p>`}`;
+    const who = p => `<span class="grow"><b>${esc(p.name)}</b><br><span class="stat">${esc(p.email)}`;
+    return `${S.asks.length > 1 ? `<button class="go big" style="display:block;margin:0 auto 18px" data-act="approveAll">Approve all ${S.asks.length}</button>` : ''}
+    <div class="menu">${S.asks.map(p => `<div class="card"><span><b>${esc(p.name)}</b><small>${esc(p.email)}${S.people.some(x => x.email === p.email) ? '. Already in, this is a new phone' : ''}</small></span><div class="two2"><button class="go" data-act="approve" data-id="${esc(p.id)}" aria-label="Approve ${esc(p.name)}">Approve</button><button data-act="deny" data-id="${esc(p.id)}" aria-label="Turn down ${esc(p.name)}">No</button></div></div>`).join('') || `<div class="card none"><b>Nobody is waiting</b><small>${S.status === 'setup' && S.id !== R.main ? 'People can sign up once this is on the home page.' : 'New people show up here by themselves.'}</small></div>`}</div>
+    <div class="gap">${share()}</div>
+    ${S.no.length ? fold('no', `Turned down (${S.no.length})`, () => `<ul class="list tl">${S.no.map(p => `<li>${who(p)}</span></span><button data-act="approve" data-id="${esc(p.id)}">Approve after all</button></li>`).join('')}</ul>`) : ''}`;
+  },
+  players() {
+    const all = E.slots(S).length;
+    return `${fold('addp', 'Add someone yourself', () => `<form id="addform"><div class="form"><label>Name<input id="aname" maxlength="24" autocomplete="off" value="${val('aname', '')}"></label><label>Email<input id="amail" type="email" maxlength="120" autocomplete="off" value="${val('amail', '')}"></label></div><button class="go">Add person</button><p class="stat" style="margin-top:10px">They open the link, type that same email and start picking. No waiting.</p></form>`)}
+    <h2 class="gap">In the pool (${S.people.length})</h2><ul class="list tl big2">${S.people.map(e => { const p = S.picks[e.id], n = p ? p.n ?? E.made(S, p) : 0, ok = n === all && n; return `<li><span class="grow"><b>${esc(e.name)}</b><br><span class="stat">${esc(e.email || 'Host')}</span></span><span class="st ${ok ? 'ok' : ''}">${ok ? 'Picks in' : n ? `${n} of ${all}` : e.open ? 'Not opened' : 'No picks'}</span><button data-act="kick" data-id="${esc(e.id)}" class="${sure('k' + e.id, 'hot', '')}">${sure('k' + e.id, 'Yes, delete', 'Delete')}</button></li>`; }).join('') || '<li class="dim">Nobody yet.</li>'}</ul>`;
+  },
+  settings() {
+    return `${fold('chat', 'Messenger button', () => `<form id="chatform"><p>Shows a Message button on the sign-up page.</p><div class="form"><label>Who they're messaging<input id="cwho" maxlength="24" value="${val('cwho', R.chat?.who ?? 'Crabtree')}"></label><label>Facebook or Messenger link<input id="curl" autocomplete="off" maxlength="200" placeholder="facebook.com/yourname" value="${val('curl', R.chat?.url)}"></label></div><div class="row"><button class="go">Save</button>${R.chat ? chatBtn().replace('Message ' + esc(R.chat.who || 'the host'), 'Try it') : ''}</div></form>`)}
+    ${fold('hosts', `Hosts (${(R.hosts || []).length})`, () => `<ul class="list" style="margin-top:0">${(R.hosts || []).map(h => `<li><b class="grow">${esc(h.name)}</b>${R.hosts.length > 1 ? `<button data-act="dropHost" data-id="${esc(h.id)}" class="${sure('h' + h.id, 'hot', '')}">${sure('h' + h.id, 'Yes, remove', 'Remove')}</button>` : ''}</li>`).join('')}</ul>${demo ? '<p style="margin-top:12px">In the live app you add hosts here.</p>' : `<form id="hostform" style="margin-top:18px"><h3>Add a host</h3><p style="margin-top:6px">Make up a password for them. They can change it after they sign in.</p><div class="form"><label>Name<input id="hname" maxlength="24" autocomplete="off" value="${val('hname', '')}"></label><label>Password, 8 characters or more<input id="hpass" type="password" autocomplete="new-password"></label></div><button class="go">Add host</button></form>`}`)}
+    ${demo ? '<button class="gap" data-act="restart">Start the preview over</button>' : `${fold('pass', 'Change my password', () => `<form id="passform"><label>New password<input id="npass" type="password" autocomplete="new-password"></label><button class="go" style="margin-top:12px">Change password</button></form>`)}<button class="gap" data-act="logout">Sign out</button>`}`;
   }
 };
+const share = () => S.status === 'setup' && S.id !== R.main ? '' : demo ? '<div class="panel" style="margin:0 0 12px"><h3>Your link</h3><p style="margin:6px 0 0">Your real link shows here once the app is live.</p></div>' : `<div class="panel" style="margin:0 0 12px"><h3>Your link</h3><p style="margin:4px 0 0">Anyone can sign up at ${esc(location.host)}. This just takes them right to it.</p><div class="row" style="margin-top:10px"><input id="share" readonly class="grow" aria-label="Link to send" value="${esc(location.origin + '/?t=' + S.id)}"><button class="go" data-act="copy">Copy link</button></div></div>`;
 
 /* reading pictures */
 const picBtn = (job, t) => demo && !sample ? '<span class="dim">Picture reading isn\'t available in this view.</span>' : reading ? '<b role="status">Reading the pictures. This can take up to a minute.</b>' : `<label class="file">${t}<input type="file" id="pic-${job}" data-job="${job}" accept="image/*" multiple></label>`;
@@ -293,6 +320,7 @@ function render() {
   $('#app').innerHTML = V[view()]();
   crawl();
   // Picks and Standings only show up once you're in
+  document.body.classList.toggle('hosting', view() === 'host');
   document.querySelector('nav').hidden = !me?.host && (!S || !!S.shut);
   const n = $('#note'); n.hidden = !demo;
   if (demo) n.firstElementChild.innerHTML = `<div class="row"><span class="grow">Preview with made-up names and results. Nothing here is saved to a real site.</span><span class="row" role="group" aria-label="Preview as">${[['host', 'I\'m a host'], ['player', 'I\'m a player']].map(([k, t]) => `<button data-act="as" data-id="${k}" aria-pressed="${D.as === k}">${t}</button>`).join('')}</span></div>`;
@@ -311,22 +339,22 @@ async function savePicks() {
 }
 const local = {
   sec: d => { ui.sec = d.id; scrollTo(0, 0); },
-  open: d => { ui.open = ui.open === d.id ? '' : d.id; }, tab: d => { ui.tab = d.id; ui.open = ''; }, kind: d => { ui.k = d.id; },
+  open: d => { ui.open = ui.open === d.id ? '' : d.id; }, tab: d => { ui.tab = d.id; ui.open = ''; ui.fold = {}; scrollTo(0, 0); }, fold: d => { ui.fold[d.id] = !!d.on; }, kind: d => { ui.k = d.id; },
   dropRow: d => { ui.rows.rows.splice(d.id, 1); }, tossRows: () => { ui.rows = null; }
 };
 const on = {
   see: d => { ui.ev = d.id; ui.pend = {}; scrollTo(0, 0); return send('get'); },
-  work: d => { ui.ev = d.id; ui.tab = 'levels'; ui.rows = null; ui.pend = {}; ui.f = {}; return send('get'); },
+  work: d => { ui.ev = d.id; ui.tab = 'menu'; ui.fold = {}; scrollTo(0, 0); ui.rows = null; ui.pend = {}; ui.f = {}; return send('get'); },
   savePicks, step: d => step(d.id, +d.by),
   st: d => { ui.st = d.id; if (d.id === 'season') return send('season'); render(); },
-  create: async () => { const j = await send('create', form('n'), 'Tourney added'); if (j) { ui.f = {}; ui.tab = 'levels'; render(); } },
+  create: async () => { const j = await send('create', form('n'), 'Tourney added'); if (j) { ui.f = {}; ui.fold = {}; ui.tab = 'levels'; render(); } },
   event: async () => { if (await send('event', form('e'), 'Changes saved')) forget('e*'); },
   note: async () => { if (await send('note', { text: $('#note1').value }, 'Message posted')) forget('note1'); },
   remove: d => ask('del') && (ui.f = {}, send('remove', { id: d.id }, 'Tourney deleted')),
   noPic: () => send('pic', {}, 'Picture removed'),
   main: d => send('main', { id: d.id }, "That's now on the home page"),
   saveNames: async () => { const k = ui.k; if (await send('names', { k, names: E.ids(S, k).map(o => $('#s' + o).value) }, j => j.out.moved ? `Saved. ${j.out.moved} saved levels were cleared, so those people need to set them again` : 'Levels saved')) { forget('s' + k + '*'); render(); } },
-  addSec: async () => { const j = await send('section', { name: $('#xname').value, team: !!$('#xteam').value, levels: $('#xlevels').value, per: $('#xper').value }, 'Event added. Now put the names in'); if (j) { forget('x*'); ui.k = j.out.k; render(); scrollTo(0, 0); } },
+  addSec: async () => { const j = await send('section', { name: $('#xname').value, team: !!$('#xteam').value, levels: $('#xlevels').value, per: $('#xper').value }, 'Event added. Now put the names in'); if (j) { forget('x*'); ui.fold = {}; ui.k = j.out.k; render(); scrollTo(0, 0); } },
   saveSec: async () => { const k = ui.k; if (await send('section', { k, name: $('#yname' + k).value, levels: $('#ylevels' + k).value, per: $('#yper' + k).value }, 'Event saved')) { forget('y*', 's' + k + '*'); render(); } },
   dropSec: () => { if (!ask('sec')) return; const k = ui.k; forget('y*', 's' + k + '*', 'pool' + k); return send('dropSection', { k }, 'Event deleted'); },
   // Sort the pasted list into levels, make the event bigger if the list needs it, and save it all in one tap
@@ -341,7 +369,7 @@ const on = {
     if (S.people.some(p => { const q = S.picks[p.id]; return q && (q.n || q.done || Object.keys(q.c).some(l => l[0] === k)); })) return say('Filled in, not saved yet. People already have picks in, so look it over, then save.');
     await send('pool', { k, text: out.all.join('\n') }, '');
     const what = ev.team ? 'teams' : 'players', put = names.filter(Boolean).length;
-    if (await send('names', { k, names }, `Saved ${put} ${what} in ${out.grid.filter(g => g.length).length} levels${out.left > 0 ? `. ${out.left} didn't fit` : ''}`)) { forget('s' + k + '*', 'pool' + k); render(); }
+    if (await send('names', { k, names }, `Saved ${put} ${what} in ${out.grid.filter(g => g.length).length} levels${out.left > 0 ? `. ${out.left} didn't fit` : ''}`)) { forget('s' + k + '*', 'pool' + k); ui.fold = {}; render(); }
   },
   openPicks: async () => { if (S.status !== 'setup' || opening) return; opening = true; try { if (await send('open', { on: true }, 'Picks are open. Now send out the link')) { ui.tab = 'people'; render(); scrollTo(0, 0); } } finally { opening = false; } },
   closePicks: () => ask('close') && send('open', { on: false }, 'Picks are closed'),
@@ -349,7 +377,7 @@ const on = {
   finish: d => send('finish', { on: !!d.id }, d.id ? 'Event finished' : 'Event reopened'),
   kick: d => ask('k' + d.id) && send('kick', { id: d.id }, 'Deleted'), dropHost: d => ask('h' + d.id) && send('dropHost', { id: d.id }),
   approve: d => send('approve', { id: d.id }, 'Approved. They can pick now'), approveAll: () => send('approve', { all: true }, j => `Approved ${j.out.n}`), deny: d => send('deny', { id: d.id }, 'Turned down'),
-  copy: async () => { const i = $('#share'); try { await navigator.clipboard.writeText(i.value); say('Link copied'); } catch { i.focus(); i.select(); say('Press copy on your keyboard'); } },
+  copy: async () => { const i = $('#share'); if (demo) return say('Your real link copies here in the live app'); try { await navigator.clipboard.writeText(location.origin + '/?t=' + S.id); say('Link copied. Paste it in a text'); } catch { if (!i) { ui.tab = 'people'; render(); } const x = $('#share'); x.focus(); x.select(); say('Press copy on your keyboard'); } },
   as: async d => { ui.pend = {}; ui.rows = null; await send('as', { who: d.id }); if (d.id === 'player' && view() === 'host') location.hash = 'home'; },
   logout: async () => { ui.pend = {}; await send('logout'); location.hash = 'home'; },
   useRows: async () => { const r = ui.rows; if (await send('results', { k: r.job, rows: r.rows.map(({ o, place }) => ({ o, place })) }, j => `${j.out.filled} finishes saved`)) { ui.rows = null; render(); } },
@@ -368,7 +396,7 @@ document.addEventListener('submit', async e => {
   if (id === 'askform') { if (await send('ask', me ? {} : { name: $('#jname').value, email: $('#jmail').value.trim() }, 'Request sent')) { forget('jname', 'jmail'); render(); } }
   else if (id === 'chatform') { if (await send('chat', { url: $('#curl').value, who: $('#cwho').value }, j => j.chat ? 'Saved. Tap Try it to make sure it opens the right chat' : 'Messenger button removed')) { forget('cwho', 'curl'); render(); } }
   else if (id === 'addform') { if (await send('addPerson', { name: $('#aname').value, email: $('#amail').value.trim() }, 'Added')) { forget('aname', 'amail'); render(); } }
-  else if (id === 'loginform') { if (await send(R.setup ? 'claim' : 'login', { name: $('#lname').value, pass: $('#lpass').value, keep: $('#lkeep').checked, key: hostKey }, x => `Welcome, ${x.me.name}`)) { forget('lname'); ui.tab = 'list'; location.hash = 'host'; } }
+  else if (id === 'loginform') { if (await send(R.setup ? 'claim' : 'login', { name: $('#lname').value, pass: $('#lpass').value, keep: $('#lkeep').checked, key: hostKey }, x => `Welcome, ${x.me.name}`)) { forget('lname'); ui.tab = 'menu'; location.hash = 'host'; } }
   else if (id === 'hostform') { if (await send('addHost', { name: $('#hname').value, pass: $('#hpass').value }, 'Host added. Send them their name and password')) { forget('hname'); $('#hpass').value = ''; render(); } }
   else if (id === 'passform') { if (await send('myPass', { pass: $('#npass').value }, 'Password changed')) $('#npass').value = ''; }
 });
