@@ -61,6 +61,49 @@
     if (!team) return text(line, 40);
     return line.split(/\s*[\/&+]\s*/).map(n => text(n, 40)).filter(Boolean).slice(0, 2).join(' / ');
   };
+  /* Turn a pasted list, however it was typed, into levels.
+     Levels come from "Level 1" / "Tier 1" lines, or blank lines between groups, or just the order. */
+  const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const PAIR = /\s*[\/&+|]\s*|\s+(?:and|with|w\/|-|–|—)\s+/i;
+  const word = v => !/\s/.test(v.trim());
+  const bare = v => v.replace(/^[\s•*·▪●\-–—>#]+/, '').replace(/^\(?\d{1,3}\s*[.):\-–]\s*|^\d{1,3}\s+(?=\D)/, '').replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/[\s,:–—-]+\d+(?:\.\d+)?%?\s*$/, '').trim();
+  const noise = v => /^(?:doubles|singles|teams?|players?|names?|pool [a-z]|pro|open|partner|seed|rank)?s?[\s:.-]*$/i.test(v);
+  function lineNames(team, raw) {
+    let cells = raw.split('\t').map(bare).filter(c => c && !/^[\d.%#-]+$/.test(c));
+    if (cells.length > 1) return team ? [cells.slice(0, 2).join(' / ')] : cells.length === 2 && cells.every(word) ? [cells.join(' ')] : [cells[0]];
+    const parts = raw.split(/[,;]/).map(bare).filter(Boolean);
+    if (!team) return parts.length === 2 && parts.every(word) ? [parts[1] + ' ' + parts[0]] : parts.flatMap(x => x.split(/\s*[\/|]\s*/)).filter(Boolean);
+    const two = x => x.split(PAIR).map(bare).filter(Boolean).slice(0, 2).join(' / ');
+    if (parts.some(x => PAIR.test(x))) return parts.map(two);
+    return parts.length % 2 ? parts : parts.reduce((o, x, i) => (i % 2 ? o[o.length - 1] += ' / ' + x : o.push(x), o), []);
+  }
+  function sortList(e, raw, others = []) {
+    const groups = [], heads = {}, is = n => v => key(v) === key(n) || key(v).startsWith(key(n) + ' ') && noise(v.slice(n.length).trim()); let cur = null, gap = true, on = true, named = false;
+    for (const row of String(raw ?? '').slice(0, 60000).split(/\r?\n/)) {
+      if (!row.trim()) { gap = true; continue; }
+      const t = row.replace(/^[\s*#•=_-]+|[\s*:=_-]+$/g, '');
+      if (is(e.name)(t)) { if (!named) { groups.length = 0; for (const h in heads) delete heads[h]; } named = on = true; cur = null; gap = true; continue; }
+      if (others.some(n => is(n)(t))) { on = false; continue; }
+      if (!on) continue;
+      const m = /^(?:levels?|tiers?|lvl|lv|group)\s*[#:.-]?\s*(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b[\s:.)–—-]*(.*)$/i.exec(t) || /^[tl]\s?(\d{1,2})\b[\s:.)–—-]*(.*)$/i.exec(t) || /^(\d{1,2})(?:st|nd|rd|th)\s+(?:level|tier)\b[\s:.)–—-]*(.*)$/i.exec(t);
+      let rest = row;
+      if (m) { const n = WORDS[m[1].toLowerCase()] || +m[1]; if (n < 1) continue; if (!heads[n]) groups.push(heads[n] = { n, l: [] }); cur = heads[n]; gap = false; rest = m[2]; if (noise(rest)) continue; }
+      else if (noise(t)) continue;
+      if (gap && !(cur && cur.n)) { groups.push(cur = { l: [] }); } gap = false;
+      if (!cur) groups.push(cur = { l: [] });
+      for (const n of lineNames(e.team, rest)) {
+        const last = cur.l[cur.l.length - 1];
+        if (e.team && last && !last.includes(' / ') && !n.includes(' / ')) cur.l[cur.l.length - 1] = last + ' / ' + n; else if (/[a-z]/i.test(n)) cur.l.push(tidy(e.team, n));
+      }
+    }
+    const full = groups.filter(g => g.l.length), tagged = full.filter(g => g.n), all = full.flatMap(g => g.l).filter(Boolean);
+    let grid, how = 'order';
+    if (tagged.length > 1 && tagged.length === full.length) { how = 'heads'; grid = []; for (const g of tagged) if (g.n <= 10) grid[g.n - 1] = g.l; grid = Array.from(grid, x => x || []); }
+    else if (full.length > 1 && full.length <= 10 && (full.length === e.levels || full.every(g => g.l.length === e.per)) && full.every(g => g.l.length > 1 && g.l.length <= 8)) { how = 'gaps'; grid = full.map(g => g.l); }
+    else grid = Array.from({ length: e.levels }, (_, i) => all.slice(i * e.per, (i + 1) * e.per));
+    const levels = Math.min(10, Math.max(e.levels, grid.length)), per = Math.min(8, Math.max(e.per, ...grid.map(g => g.length)));
+    return { grid, how, all, levels, per, left: all.length - grid.reduce((n, g) => n + Math.min(g.length, per), 0) };
+  }
   const person = (a, b) => {   // same player, allowing "Ethan W" or a letter or two off
     a = key(a); b = key(b); if (!a || !b) return 0; if (a === b) return 2;
     const x = a.split(' '), y = b.split(' '), la = x[x.length - 1], lb = y[y.length - 1];
@@ -137,6 +180,6 @@
     return rows;
   }
 
-  const E = { START, secs, sec, ids, slots, choices, levelName, weight, perfect, saveSec, dropSec, fail, key, text, int, newEvent, name, valid, tidy, same, setNames, pick, made, complete, actual, decided, score };
+  const E = { START, secs, sec, ids, slots, choices, levelName, weight, perfect, saveSec, dropSec, fail, key, text, int, newEvent, name, valid, tidy, sortList, same, setNames, pick, made, complete, actual, decided, score };
   if (typeof module !== 'undefined') module.exports = E; else root.Engine = E;
 })(globalThis);

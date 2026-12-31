@@ -6,8 +6,8 @@
     const many = n > 1 ? `These ${n} images are overlapping parts of ONE list or bracket. Combine them and count everyone once.` : 'This image is from ONE cornhole tournament.';
     const ev = s.secs.find(e => e.k === job.replace('pool-', '')), team = ev.team;
     if (job.startsWith('pool')) return `${many}
-It shows who is entered in a cornhole tournament (from the Cornhole App, Scoreholio or paper). Copy every ${team ? 'doubles team, both players' : 'player'} exactly as written, in the order shown.
-${SAFE} Shape: {"rows":[{"p":"First Last","q":"${team ? 'partner' : ''}"}],"note":"anything cut off or unreadable, else empty"}`;
+It shows who is entered in a cornhole tournament (from the Cornhole App, Scoreholio or paper). Copy every ${team ? 'doubles team, both players' : 'player'} exactly as written, in the order shown. If the list is split into numbered levels or tiers, put that number in lvl, else null.
+${SAFE} Shape: {"rows":[{"p":"First Last","q":"${team ? 'partner' : ''}","lvl":null}],"note":"anything cut off or unreadable, else empty"}`;
     const k = ev.k, who = Object.keys(s.opts).filter(o => o[0] === k).sort().map(o => `${o}: ${s.opts[o]}`).join('\n');
     return `${many}
 It is the ${ev.name} event: a bracket or final standings (from the Cornhole App, Scoreholio or paper). ${!team ? 'SINGLES: one player per entry.' : 'DOUBLES: two players per team.'}
@@ -27,7 +27,7 @@ ${SAFE} Shape: {"rows":[{"id":"${k}00","seen":"First Last","place":1}],"note":"a
   // Never trust the reading's shape: keep only what the app expects.
   function clean(o) {
     if (typeof o === 'string') { const m = o.match(/\{[\s\S]*\}/); try { o = JSON.parse(m[0]); } catch { o = {}; } }
-    const rows = (Array.isArray(o?.rows) ? o.rows : []).slice(0, 600).map(r => ({ id: str(r?.id, 4), seen: str(r?.seen, 90), p: str(r?.p, 40), q: str(r?.q, 40), place: num(r?.place, 999) || null })).filter(r => r.p || r.id);
+    const rows = (Array.isArray(o?.rows) ? o.rows : []).slice(0, 600).map(r => ({ id: str(r?.id, 4), seen: str(r?.seen, 90), p: str(r?.p, 40), q: str(r?.q, 40), place: num(r?.place, 999) || null, lvl: num(r?.lvl, 10) || null })).filter(r => r.p || r.id);
     return { rows, note: str(o?.note, 300) };
   }
   const R = { prompt, clean };

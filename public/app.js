@@ -178,8 +178,8 @@ const H = {
   levels() {
     const k = curK(), ev = E.sec(S, k), pool = S.pool?.[k] || [], what = ev.team ? 'teams' : 'players', size = ev.levels * ev.per, cur = E.ids(S, k).map(o => ui.f['s' + o] ?? S.opts[o] ?? ''), used = cur.map(E.key), full = cur.filter(Boolean).length;
     return `<h2>Events in this tourney</h2>${chips(true)}
-    ${S.locked ? '' : `<div class="panel"><h3>1. Pre-reg list</h3><p>Everyone signed up for ${esc(ev.name)}. Paste it or read it from screenshots.</p><textarea id="pool${k}" rows="6" aria-label="Everyone entered" placeholder="${!ev.team ? 'One player per line' : 'One team per line, like Dale Rucker / Marcus Teel'}">${val('pool' + k, pool.join('\n'))}</textarea><div class="row" style="margin-top:12px"><button data-act="savePool">Save list</button>${picBtn('pool-' + k, 'Read names from pictures')}<button data-act="fill">Put the top ${size} in the levels</button></div></div>`}
-    <h3 class="gap">${S.locked ? 'The levels' : '2. The levels'}</h3><p style="margin:8px 0 4px">${ev.per} ${what} in each level, favorites in Level 1.${pool.length && !S.locked ? ' Start typing and names from your pre-reg list pop up.' : ''} ${S.locked ? 'The event started, so only fix spelling here.' : 'If you swap a name after picks open, anyone who already saved that level gets asked to set it again.'}</p>
+    ${S.locked ? '' : `<div class="panel"><h3>Paste the ${esc(ev.name)} list</h3><p>Put Level 1, Level 2 and so on above each group and it sorts them for you. No levels on it? List them best to worst and it goes ${ev.per} at a time.</p><textarea id="pool${k}" rows="8" aria-label="The list" placeholder="${ev.team ? 'Level 1&#10;Dale Rucker / Marcus Teel&#10;Cody Lankford / Trey Boudreau' : 'Level 1&#10;Dale Rucker&#10;Marcus Teel'}">${val('pool' + k, '')}</textarea><div class="row" style="margin-top:12px"><button class="go" data-act="fill">Fill the levels</button>${picBtn('pool-' + k, 'Read from screenshots')}</div></div>`}
+    <h3 class="gap">${S.locked ? 'The levels' : 'The levels'}</h3><p style="margin:8px 0 4px">${ev.per} ${what} in each level, favorites in Level 1.${pool.length && !S.locked ? ' Start typing and names from your list pop up.' : ''} ${S.locked ? 'The event started, so only fix spelling here.' : 'If you swap a name after picks open, anyone who already saved that level gets asked to set it again.'}</p>
     <div class="lvls">${[...Array(ev.levels).keys()].map(l => `<fieldset><legend>Level ${l + 1}</legend>${[...Array(ev.per).keys()].map(i => { const o = k + l + i; return `<input id="s${o}" list="poolnames" maxlength="84" autocomplete="off" aria-label="Level ${l + 1}, choice ${i + 1}" placeholder="${!ev.team ? 'Player' : 'Player / Partner'}" value="${val('s' + o, S.opts[o])}">`; }).join('')}</fieldset>`).join('')}</div>
     <datalist id="poolnames">${pool.filter(n => !used.includes(E.key(n))).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <div class="row" style="margin-top:16px"><button class="go" data-act="saveNames">Save these ${what}</button>${S.status === 'setup' ? `<button data-act="openPicks" data-id="1" ${E.slots(S).length ? '' : 'disabled'}>Open picks to everyone</button>` : S.status === 'open' ? '<button data-act="openPicks" data-id="">Hide this event</button>' : ''}</div>${S.locked ? '' : `<div class="panel"><h3>Add an event</h3><p>For extras like Bounty Singles. It shows up with its own levels and adds to everyone's total.</p><div class="form"><label>Name<input id="xname" maxlength="40" value="${val('xname', '')}" placeholder="Bounty Singles"></label><label>Type<select id="xteam"><option value="">Singles players</option><option value="1" ${ui.f.xteam ? 'selected' : ''}>Doubles teams</option></select></label><label>How many levels${pickN('xlevels', 5, 1, 10)}</label><label>Names in each level${pickN('xper', 4, 2, 8)}</label></div><button class="go" data-act="addSec">Add event</button></div>
@@ -232,9 +232,9 @@ async function readPics(job, files) {
     else out = (await call('read', { job, e: id, imgs: await Promise.all(blobs.map(b64)) }, id)).read;
     if (S.id !== id) throw Error('You switched tourneys while it was reading. Send the pictures again.');
     if (job.startsWith('pool')) {
-      const f = 'pool' + job.slice(-1), t = out.rows.filter(r => r.p).map(r => r.q ? `${r.p} / ${r.q}` : r.p);
+      const f = 'pool' + job.slice(-1), t = out.rows.filter(r => r.p).flatMap((r, i, a) => [...(r.lvl && r.lvl !== a[i - 1]?.lvl ? ['Level ' + r.lvl] : []), r.q ? `${r.p} / ${r.q}` : r.p]);
       if (!t.length) throw Error(out.note || 'No names found in those pictures.');
-      ui.f[f] = [ui.f[f] ?? (S.pool[f.slice(-1)] || []).join('\n'), ...t].filter(Boolean).join('\n'); say(out.note || `Read ${t.length} names. Check them, then save the list.`);
+      ui.f[f] = [ui.f[f], ...t].filter(Boolean).join('\n'); say(out.note || `Read ${out.rows.filter(r => r.p).length} names. Check them, then tap Fill the levels.`);
     } else {
       const rows = out.rows.filter(r => S.opts[r.id]).map(r => ({ o: r.id, seen: r.seen, sure: E.same(r.seen, S.opts[r.id]) === 2, place: r.place }));
       if (!rows.length) throw Error(out.note || 'None of your names are in those pictures.');
@@ -293,7 +293,6 @@ function render() {
 const form = k => ({ name: $(`#${k}name`).value, place: $(`#${k}place`).value, date: $(`#${k}date`).value, end: $(`#${k}end`).value });
 const forget = (...ks) => ks.forEach(k => { for (const id in ui.f) if (id === k || (k.endsWith('*') && id.startsWith(k.slice(0, -1)))) delete ui.f[id]; });
 const ask = k => { if (ui.sure === k) { ui.sure = ''; return true; } ui.sure = k; render(); };
-const lines = t => t.split('\n').map(l => l.trim()).filter(Boolean);
 async function savePicks() {
   const c = Object.fromEntries(E.slots(S).map(l => [l, order(l)]));
   if (await send('pick', { c }, 'Your picks are saved')) { ui.pend = {}; render(); }
@@ -301,8 +300,7 @@ async function savePicks() {
 const local = {
   sec: d => { ui.sec = d.id; scrollTo(0, 0); },
   open: d => { ui.open = ui.open === d.id ? '' : d.id; }, tab: d => { ui.tab = d.id; ui.open = ''; }, kind: d => { ui.k = d.id; },
-  dropRow: d => { ui.rows.rows.splice(d.id, 1); }, tossRows: () => { ui.rows = null; },
-  fill: () => { const l = lines($('#pool' + ui.k).value); if (!l.length) return say('Add some names to the list first.'); E.ids(S, ui.k).forEach((o, i) => { ui.f['s' + o] = l[i] || ''; }); say('Filled in. Move anyone you want, then save.'); }
+  dropRow: d => { ui.rows.rows.splice(d.id, 1); }, tossRows: () => { ui.rows = null; }
 };
 const on = {
   see: d => { ui.ev = d.id; ui.pend = {}; scrollTo(0, 0); return send('get'); },
@@ -319,7 +317,20 @@ const on = {
   addSec: async () => { const j = await send('section', { name: $('#xname').value, team: !!$('#xteam').value, levels: $('#xlevels').value, per: $('#xper').value }, 'Event added. Now put the names in'); if (j) { forget('x*'); ui.k = j.out.k; render(); scrollTo(0, 0); } },
   saveSec: async () => { const k = ui.k; if (await send('section', { k, name: $('#yname' + k).value, levels: $('#ylevels' + k).value, per: $('#yper' + k).value }, 'Event saved')) { forget('y*', 's' + k + '*'); render(); } },
   dropSec: () => { if (!ask('sec')) return; const k = ui.k; forget('y*', 's' + k + '*', 'pool' + k); return send('dropSection', { k }, 'Event deleted'); },
-  savePool: async () => { const f = 'pool' + ui.k; if (await send('pool', { k: ui.k, text: $('#' + f).value }, 'List saved')) { forget(f); render(); } },
+  // Sort the pasted list into levels, make the event bigger if the list needs it, and save it all in one tap
+  fill: async () => {
+    const k = ui.k, raw = $('#pool' + k).value, ev = E.sec(S, k), out = E.sortList(ev, raw, E.secs(S).filter(e => e.k !== k).map(e => e.name));
+    if (!out.all.length) return say('Paste the list in the box first.');
+    const grew = out.levels !== ev.levels || out.per !== ev.per;
+    if (grew && !await send('section', { k, name: ev.name, levels: out.levels, per: out.per }, 'Making room')) return;
+    const names = E.ids(S, k).map(o => out.grid[+o[1]]?.[+o[2]] || '');
+    E.ids(S, k).forEach((o, i) => { ui.f['s' + o] = names[i]; });
+    render(); $('.lvls').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (S.people.some(p => { const q = S.picks[p.id]; return q && (q.n || q.done || Object.keys(q.c).some(l => l[0] === k)); })) return say('Filled in, not saved yet. People already have picks in, so look it over, then save.');
+    await send('pool', { k, text: out.all.join('\n') }, '');
+    const what = ev.team ? 'teams' : 'players', put = names.filter(Boolean).length;
+    if (await send('names', { k, names }, `Saved ${put} ${what} in ${out.grid.filter(g => g.length).length} levels${out.left > 0 ? `. ${out.left} didn't fit` : ''}`)) { forget('s' + k + '*', 'pool' + k); render(); }
+  },
   openPicks: d => send('open', { on: !!d.id }, d.id ? 'Picks are open' : 'Hidden from players'),
   lock: d => send('lock', { on: !!d.id }, d.id ? 'Picks are locked. Game on' : 'Picks are open again'),
   finish: d => send('finish', { on: !!d.id }, d.id ? 'Event finished' : 'Event reopened'),
