@@ -1,0 +1,11 @@
+{
+  "name": "crab-cakes-fantasy",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "build": "echo ready" },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@netlify/database": "2.0.6"
+  }
+}

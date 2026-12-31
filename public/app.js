@@ -1,0 +1,396 @@
+{
+const E = Engine, $ = s => document.querySelector(s), KEY = 'crabcakes-demo-6';
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let R = null, S = null, me = null, demo = false, D = null, busy = false, seen = '', toastT, sample;
+let ui = { open: '', sure: '', tab: 'list', f: {}, k: 't', rows: null, ev: null, pend: {}, st: 'event', jname: '', jmail: '' }, reading = false, season = null;
+
+/* helpers */
+const day = d => { const x = new Date(d + 'T12:00'); return isNaN(x) ? '' : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+const when = e => [day(e.date), e.end && e.end !== e.date ? day(e.end) : ''].filter(Boolean).join(' to ');
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const asking = () => (me?.host && S?.asks?.length) || 0;
+const say = m => { $('#toast').textContent = m; clearTimeout(toastT); toastT = setTimeout(() => $('#toast').textContent = '', 3600); };
+const val = (id, v) => esc(ui.f[id] ?? v ?? '');
+const saved = () => (me && S?.picks[me.id]) || { c: {} };
+// The order showing in a level: what they just moved, what they saved, or the host's order
+const curK = () => (E.sec(S, ui.k) ? ui.k : (ui.k = E.secs(S)[0].k));
+const chips = count => `<div class="chips" role="group" aria-label="Events">${E.secs(S).map(e => `<button data-act="kind" data-id="${e.k}" aria-pressed="${curK() === e.k}">${esc(e.name)}${count ? ` <span style="font-weight:400">${E.ids(S, e.k).filter(o => S.opts[o]).length} of ${e.levels * e.per}</span>` : ''}</button>`).join('')}</div>`;
+const order = l => [ui.pend[l], saved().c[l], E.choices(S, l)].find(c => E.valid(S, l, c));
+const dirty = () => E.slots(S).some(l => !E.valid(S, l, saved().c[l]) || String(order(l)) !== String(saved().c[l]));
+const sure = (k, a, b) => ui.sure === k ? a : b;
+const STATUS = { setup: 'Coming up', open: 'Picks are open', live: 'Being played', over: 'Finished' };
+const LOGO = '<img class="biglogo" src="logo.png" width="900" height="702" alt="Crab Cakes Fantasy Cornhole League">';
+
+/* talking to the server, or to the pretend one in the preview */
+async function call(op, a = {}, e = ui.ev) {
+  const res = await fetch('api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, a, e }) });
+  const j = await res.json().catch(() => ({ error: 'Could not reach the server. Check your signal.' }));
+  if (!res.ok) throw Error(j.error || 'Something went wrong. Try again.');
+  return j;
+}
+const P = `Dale Rucker|Marcus Teel|Bryce Holloway|Tanner Voss|Cody Lankford|Jamal Pruitt|Wes Carmody|Trey Boudreau|Nate Sizemore|Colt Haverty|Andre Whitlow|Riley Stamper|Gage Mullins|Luis Ocasio|Shane Purdy|Derek Fontaine|Hank Delaney|Omar Beckett|Kyle Brandvold|Zeke Tolliver`.split('|');
+const Q = `Mason Cribbs|Eddie Quarles|Travis Yoder|Beau Lassiter|Corey Dunleavy|Vince Marrero|Jesse Oakes|Darnell Fitch|Reid Ambrose|Pete Sandoval|Reid Kowalczyk|Toby Ransom|Clint Maddox|Rory Whitfield|Abel Santos|Grant Pickett|Dewey Larkin|Miles Brannon|Curtis Vail|Jonah Sayre`.split('|');
+const BOTS = ['Claw and Order', 'Butter Bags', 'Shell Shocked', 'Pinch Hitters', 'Low Tide Larry'];
+function freshDemo() {
+  const evs = Ops.SCHEDULE.map(({ id, ...e }) => E.newEvent(id, e)), s = evs[0], now = Date.now();
+  E.setNames(s, 'p', P); E.setNames(s, 't', P.map((n, i) => `${n} / ${Q[i]}`)); const bounty = E.saveSec(s, { name: 'Bounty Singles', levels: 2, per: 4 }).k; E.setNames(s, bounty, Q.slice(0, 8)); s.status = 'open';
+  const fill = s => BOTS.forEach((name, i) => { s.people.push({ id: 'b' + i, name, email: `player${i + 1}@example.com` }); E.pick(s, { id: 'b' + i, name }, Object.fromEntries(E.slots(s).map(l => [l, E.choices(s, l).map((o, n) => [o, n + Math.random() * 4]).sort((a, b) => a[1] - b[1]).map(x => x[0])])), now + i); });
+  fill(s);
+  // one finished sample, so the winner strip and season standings have something to show
+  const old = E.newEvent('t0', { name: 'Sample Shootout', date: '2026-12-18', end: '2026-12-19', place: '' }); old.secs = s.secs.map(e => ({ ...e })); old.opts = { ...s.opts }; old.status = 'open'; fill(old); old.locked = true; sampleResults(old); old.status = 'over'; evs.unshift(old);
+  s.asks.push({ id: 'x1', name: 'Bag Daddy Dave', email: 'dave@example.com' }, { id: 'x2', name: 'Sally Slides', email: 'sally@example.com' });
+  return { main: 't1', evs, as: 'host', player: null, season: { t0: { name: old.event.name, rows: E.score(old).map(r => [r.id, r.name, r.total, r.rank]) } } };
+}
+// Made-up results for the preview: better levels win a little more
+function sampleResults(s) {
+  for (const { k } of E.secs(s)) {
+    const order = E.ids(s, k).filter(o => s.opts[o]).map((o, i) => [o, i + Math.random() * 16]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+    order.forEach((o, i) => { s.stats[o] = { place: [1, 2, 3, 4, 5, 5, 7, 7, 9, 9, 9, 9, 13, 13, 13, 13][i] || 17 }; });
+  }
+}
+function demoCall(op, a = {}, e = ui.ev) {
+  const meNow = () => D.as === 'host' ? { id: 'you', name: 'You', host: true } : D.player;
+  const find = id => D.evs.find(x => x.id === id), ok = s => s && (s.status !== 'setup' || D.as === 'host'), extra = {}; let s = find(e);
+  const host = () => D.as === 'host' || E.fail('Only a host can do that.');
+  if (op === 'as') D.as = a.who;
+  else if (op === 'login') D.as = 'host';
+  else if (op === 'ask') {
+    if (!D.player) {
+      if (E.key(a.name).length < 2) E.fail('Put in your name.'); if (!Ops.MAIL.test(a.email)) E.fail('Check that email address.');
+      D.player = { id: 'p' + Date.now().toString(36), name: E.text(a.name, 24), email: a.email.toLowerCase(), host: false };
+    }
+    const o = Ops.run(s, D.player, 'ask'); if (o?.as) D.player.id = o.as;
+  }
+  else if (op === 'create') { host(); s = E.newEvent('t' + Date.now().toString(36), {}); Ops.run(s, meNow(), 'event', a); D.evs.push(s); }
+  else if (op === 'remove') { host(); if (D.evs.length < 2) E.fail('Keep at least one tourney.'); D.evs = D.evs.filter(x => x.id !== a.id); delete D.season[a.id]; if (D.main === a.id) D.main = D.evs[0].id; s = null; }
+  else if (op === 'main') { host(); D.main = a.id; }
+  else if (op === 'restart') { D = freshDemo(); s = null; }
+  else if (op === 'season') extra.season = D.season;
+  else if (op === 'sampleResults') { host(); sampleResults(s); }
+  else if (op !== 'get') { if (!meNow()) E.fail('Ask to play first.'); extra.out = Ops.run(s, meNow(), op, op === 'addPerson' ? { ...a, pid: 'p' + Date.now().toString(36) } : a); }
+  if (s) { if (s.status === 'over') D.season[s.id] = { name: s.event.name, rows: E.score(s).map(r => [r.id, r.name, r.total, r.rank]) }; else delete D.season[s.id]; }
+  try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {}
+  const v = [s, find(D.main), ...D.evs].find(ok);
+  return { ...extra, me: meNow(), list: D.evs.map(Ops.summary), main: D.main, hosts: [{ id: 'you', name: 'You' }], event: v ? Ops.view(v, meNow()) : null };
+}
+function take(j) {
+  R = j; S = j.event; me = j.me; if (S) ui.ev = S.id; if (j.season) season = j.season;
+  const sig = JSON.stringify([j.event, j.list, j.me, j.main, j.hosts, j.setup]);
+  if (sig !== seen) { seen = sig; return true; }
+}
+let line = Promise.resolve();   // one save at a time, in the order they were tapped
+const send = (op, a, note) => (line = line.then(() => sendNow(op, a, note)));
+async function sendNow(op, a, note) {
+  busy = true;
+  try { const j = demo ? demoCall(op, a) : await call(op, a); take(j); if (note) say(typeof note === 'function' ? note(j) : note); return j; }
+  catch (x) { say(x.message); }
+  finally { busy = false; render(); next(); }
+}
+let pollT;
+async function poll() {
+  clearTimeout(pollT);
+  if (!demo && !busy && !document.hidden) try { if (take(await call('get'))) render(); } catch {}
+  next();
+}
+function next() { clearTimeout(pollT); if (!demo) pollT = setTimeout(poll, S?.mine === 'wait' ? 6000 : S?.status === 'live' || me?.host ? 15000 : 30000); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && R) poll(); });
+
+/* screens */
+// Players only see the tourney on the home page, plus any that has names in or has opened
+const shown = () => R.list.filter(e => e.id === R.main || e.status !== 'setup' || e.levels > 0);
+const sched = () => `<section><div class="wrap"><h2>Tourneys</h2><ul class="list sched">${shown().filter(e => e.status !== 'setup' || !e.end || e.end >= today()).slice().sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map(e => `<li><b>${when(e)}</b><span class="grow">${esc(e.name)}${e.place ? `<br><span class="dim">${esc(e.place)}</span>` : ''}</span>${e.status === 'setup' ? '<span class="stat">Coming up</span>' : e.id === S?.id ? `<span class="tag">${STATUS[e.status]}</span>` : `<button data-act="see" data-id="${e.id}">${e.status === 'over' ? 'Results' : 'Open'}</button>`}</li>`).join('')}</ul></div></section>`;
+const howto = () => `<section style="background:var(--crab)"><div class="wrap"><h2>How to play</h2><div class="rules">
+  <div><h3>Put every level in order</h3><p style="margin-top:8px">${S ? E.secs(S).map(e => `${esc(e.name)} has ${e.levels} level${e.levels > 1 ? 's' : ''} of ${e.per}`).join(', ') + '. ' : ''}Slide the names into the order you think they'll finish, best on top.</p></div>
+  <div><h3>Points for the right spot</h3><dl><dt>Right number 1</dt><dd>4</dd><dt>Right number 2</dt><dd>3</dd><dt>Right number 3</dt><dd>2</dd><dt>Right number 4</dt><dd>1</dd></dl>${S && E.secs(S).some(e => e.per !== 4) ? '<p class="dim" style="margin-top:8px">That\'s for a level of 4. In a bigger or smaller level, the right number 1 is worth however many names are in it, then one less for each spot down.</p>' : ''}</div>
+  <div><h3>Only the level matters</h3><p style="margin-top:8px">Names only compete with the others in their level. Whoever finishes best is number 1. ${S && E.perfect(S) ? `A perfect card is ${E.perfect(S)}. ` : ''}If two finish tied, either order counts.</p></div></div></div></section>`;
+// Asking to play, waiting, or turned down
+const joinCard = () => S.mine === 'wait' ? `<div class="panel" role="status"><h3>You're on the list, ${esc(me.name)}</h3><p style="margin-bottom:0">A host has to approve you, then you can pick. This page updates by itself${demo ? '. In this preview, switch to the host at the top and approve yourself' : ''}.</p></div>`
+  : S.mine === 'no' ? '<div class="panel"><h3>Not approved for this one</h3><p style="margin-bottom:0">Reach out to a host if you think that\'s a mistake.</p></div>'
+  : `<form class="panel" id="askform"><h3>Want in?</h3><p>${me ? `Ask to play as ${esc(me.name)}. A host approves you, then you can pick.` : 'Put in your name and email. A host approves you, then you can pick. No password needed.'}</p>${me ? '' : `<div class="form"><label>Name for the standings<input id="jname" autocomplete="name" maxlength="24" value="${val('jname', '')}"></label><label>Email<input id="jmail" type="email" autocomplete="email" maxlength="120" value="${val('jmail', '')}"></label></div>`}<button class="go">Ask to play</button></form>`;
+const canPick = () => !!me && (me.host || S.mine === 'in');
+const V = {
+  home() {
+    const nx = R.list.find(e => e.id === R.main && e.status === 'setup');
+    if (!S) return `<section class="sun"><div class="wrap hero"><div><h1>${nx ? esc(nx.name) : 'Next event coming soon'}</h1>${nx ? `<p>${esc([when(nx), nx.place].filter(Boolean).join(', '))}</p>` : ''}<p>Picks aren't open yet. Check back soon.</p></div>${LOGO}</div></section>${sched()}${howto()}`;
+    const done = E.complete(S, saved()), row = me && S.locked && E.score(S).find(r => r.id === me.id);
+    return `<section class="sun"><div class="wrap hero"><div><h1>${esc(S.event.name)}</h1><p>${esc([when(S.event), S.event.place].filter(Boolean).join(', '))}</p>
+      <p>${S.note ? esc(S.note) : row ? `You're number ${row.rank} of ${S.people.length} with ${row.total} points.` : S.locked ? 'Picks are locked. Follow the standings.' : done ? 'Your picks are in. You can change them until the event starts.' : 'Slide the names in each level into order, best on top. Most points wins.'}</p>
+      <button class="go big" data-go="${S.locked ? 'standings' : 'picks'}">${S.locked ? 'See the standings' : !canPick() ? 'See the names' : done ? 'Change my picks' : 'Make my picks'}</button></div>${LOGO}</div></section>${!S.locked && !canPick() ? `<section style="padding-bottom:0"><div class="wrap" style="--g:0">${joinCard()}</div></section>` : ''}${sched()}${howto()}`;
+  },
+  picks() {
+    if (!S) return V.home();
+    const sl = E.slots(S), open = !S.locked && canPick(), need = open && dirty(), any = E.made(S, saved()) > 0, n = S.people.length || 1;
+    const lv = l => `<div class="lv"><h3>Level ${+l[1] + 1}</h3><ol class="ord ${S.locked ? 'fin' : ''}" data-l="${l}">${order(l).map((o, i) => { const act = S.locked && E.actual(S, l), ok = act && any && i >= act[o][0] && i <= act[o][1]; return `<li data-o="${o}"><span class="no">${i + 1}</span><b class="grow">${esc(S.opts[o])}</b>${open ? `<button class="grip" id="g${o}" data-o="${o}" aria-label="Move ${esc(S.opts[o])}, now number ${i + 1}. Use the up and down arrow keys"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 7h14M4 11h14M4 15h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>` : !S.locked ? '' : `<span class="stat">${Math.round(100 * S.people.filter(e => S.picks[e.id]?.c[l]?.[0] === o).length / n)}% had them first</span><b class="pt">${act ? (ok ? '+' + E.weight(order(l).length, i) : act[o][0] === act[o][1] ? `<small>Was ${act[o][0] + 1}</small>` : '0') : ''}</b>`}</li>`; }).join('')}</ol></div>`;
+    const part = ({ k, name }) => sl.some(l => l[0] === k) ? `<h2 class="gap">${esc(name)}</h2><div class="lvs">${sl.filter(l => l[0] === k).map(lv).join('')}</div>` : '';
+    const bar = !open ? '' : `<div class="savebar"><div class="wrap row"><span class="grow">${need ? (any ? 'You have changes to save.' : `Set all ${sl.length} levels, then save.`) : '<b>Your picks are saved.</b> You can change them until the event starts.'}</span>${need ? `<button class="go" data-act="savePicks">${any ? 'Save changes' : 'Save my picks'}</button>` : ''}</div></div>`;
+    return `<section class="sun"><div class="wrap"><h1>${open ? 'Make your picks' : S.locked ? 'Your picks' : 'The names'}</h1><p style="margin-top:8px">${esc(S.event.name)}. ${open ? 'Slide the names into the order you think they\'ll finish in their level. Nobody sees your picks until the event starts.' : !S.locked ? 'Once a host approves you, slide each level into the order you think they\'ll do.' : !any ? "You didn't get picks in for this one, so this is the starting order." : 'Picks are locked. Points show up as each level finishes.'}</p></div></section>
+    <section style="padding-top:0"><div class="wrap">${!S.locked && !open ? joinCard() : ''}${E.secs(S).map(part).join('')}</div></section>${bar}`;
+  },
+  standings() {
+    const tabs = `<div class="tabs" role="group" aria-label="Standings"><button data-act="st" data-id="event" aria-pressed="${ui.st === 'event'}">This event</button><button data-act="st" data-id="season" aria-pressed="${ui.st === 'season'}">Season</button></div>`;
+    if (ui.st === 'season') {
+      const evs = Object.values(season || {}), sum = {};
+      evs.forEach(e => e.rows.forEach(([id, name, pts, rk]) => { const r = sum[id] ??= { id, name, pts: 0, won: 0, n: 0 }; r.name = name; r.pts += pts; r.n++; if (rk === 1) r.won++; }));
+      const rows = Object.values(sum).sort((a, b) => b.pts - a.pts || b.won - a.won);
+      return `<section class="sun"><div class="wrap"><h1>Season standings</h1><p style="margin-top:8px">${evs.length ? `${evs.length} finished event${evs.length > 1 ? 's' : ''}, all points added up.` : 'Every finished event adds to these.'}</p></div></section><section><div class="wrap">${tabs}<ol class="rank">${rows.map((r, i) => `<li class="${r.id === me?.id ? 'mine' : ''}"><div class="r"><span class="n">${i + 1}</span><span><b>${esc(r.name)}</b><br><span class="stat">${r.n} played${r.won ? `, ${r.won} won` : ''}</span></span><span class="tot">${r.pts}</span></div></li>`).join('') || `<li style="padding:14px 0">${season ? 'No finished events yet.' : 'Loading.'}</li>`}</ol></div></section>`;
+    }
+    if (!S) return V.home();
+    const rows = E.score(S), max = Math.max(1, E.perfect(S)), all = E.slots(S).length;
+    if (!S.locked) return `<section class="sun"><div class="wrap"><h1>Standings</h1><p style="margin-top:8px">${S.people.length} in so far. Picks and points show here once the event starts.</p></div></section><section><div class="wrap">${tabs}<ul class="list">${S.people.map(e => { const k = S.picks[e.id] || { c: {} }, full = k.done ?? E.complete(S, k), n = k.n ?? E.made(S, k); return `<li class="${e.id === me?.id ? 'mine' : ''}"><b class="grow">${esc(e.name)}</b><span class="stat">${full ? 'Picks are in' : `${n} of ${all} levels done`}</span></li>`; }).join('') || '<li>Nobody yet. Be the first.</li>'}</ul></div></section>`;
+    return `<section class="sun"><div class="wrap"><h1>${S.status === 'over' && rows[0] ? `Winner: ${esc(rows[0].name)}` : 'Standings'}</h1><p style="margin-top:8px">${esc(S.event.name)}. ${S.status === 'over' ? 'Final results.' : `${E.decided(S).length} of ${all} levels decided. Tap a name to see their picks.`}</p></div></section>
+    <section><div class="wrap">${tabs}<ol class="rank">${rows.map(r => { const o = ui.open === r.id; return `<li class="${r.id === me?.id ? 'mine' : ''}"><button class="r" data-act="open" data-id="${esc(r.id)}" aria-expanded="${o}"><span class="n">${r.rank}</span><span><b>${esc(r.name)}</b><span class="bar"><i style="width:${100 * r.total / max}%"></i></span></span><span class="tot">${r.total}</span></button>
+      ${o ? `<div class="open">${r.levels.map(x => `<div style="margin-top:8px"><b>${esc(E.levelName(S, x.l))}</b><b>${x.done ? x.pts : 'Not done'}</b></div>${x.picks.map((q, i) => `<div class="stat"><span>${i + 1}. ${esc(S.opts[q.o])}</span><span>${x.done ? (q.ok ? '+' + q.pts : '0') : ''}</span></div>`).join('')}`).join('') || 'No picks in.'}</div>` : ''}</li>`; }).join('')}</ol></div></section>`;
+  },
+  login() {
+    if (me?.host) return V.host();
+    const claim = R.setup;
+    return `<section class="sun"><div class="wrap"><h1>${claim ? 'Set up your app' : 'Host sign in'}</h1><p style="margin:10px 0 16px">${claim ? "You're the first one here, so this login becomes the main host. You can add more hosts after." : "Players don't need this. If you're here to play, go to Home and ask to play."}${demo ? ' In this preview, leave it blank and tap Sign in.' : ''}</p>
+    <form class="login" id="loginform"><label>Name<input id="lname" autocomplete="username" maxlength="24" value="${val('lname', '')}"></label><label>Password${claim ? ', 8 characters or more' : ''}<input id="lpass" type="password" autocomplete="${claim ? 'new-password' : 'current-password'}"></label><label class="keep"><input id="lkeep" type="checkbox" ${ui.keep === false ? '' : 'checked'}>Keep me signed in on this device</label><button class="go">${claim ? 'Become the host' : 'Sign in'}</button></form></div></section>`;
+  },
+  host() {
+    if (!me?.host) return V.login();
+    const T = [['list', 'Tourneys'], ['levels', 'Names'], ['results', 'Results'], ['people', 'People']];
+    const next = S && (S.asks.length ? ['people', `Approve ${S.asks.length} ${S.asks.length > 1 ? 'people' : 'person'}`] : E.slots(S).length < E.secs(S).reduce((t, e) => t + e.levels, 0) && !S.locked ? ['levels', 'Put the names in'] : S.status === 'setup' ? ['levels', 'Open picks'] : S.status === 'open' ? ['results', 'Start the event'] : S.status === 'live' ? ['results', 'Put in results'] : null);
+    return `<section class="sun"><div class="wrap"><h1>${S && ui.tab !== 'list' ? esc(S.event.name) : 'Host'}</h1><p style="margin-top:8px">${S ? `${ui.tab === 'list' ? 'Working on ' + esc(S.event.name) + '. ' : ''}${STATUS[S.status]}, ${S.people.length} people in.` : 'Add your first tourney.'}</p>${next && next[0] !== ui.tab ? `<button style="margin-top:14px" data-act="tab" data-id="${next[0]}">Next: ${next[1]}</button>` : ''}</div></section>
+    <section><div class="wrap"><div class="tabs" role="group" aria-label="Host sections">${T.map(([k, t]) => `<button data-act="tab" data-id="${k}" aria-pressed="${ui.tab === k}">${t}${k === 'people' && asking() ? ` (${asking()})` : ''}</button>`).join('')}</div>${S || ui.tab === 'list' ? H[ui.tab]() : '<p>Add a tourney first.</p>'}</div></section>`;
+  }
+};
+const pickN = (id, v, lo, hi) => `<select id="${id}">${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).map(n => `<option ${+(ui.f[id] ?? v) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+const evForm = (k, e, btn) => `<div class="form"><label>Name<input id="${k}name" maxlength="60" value="${val(k + 'name', e.name)}"></label><label>City<input id="${k}place" maxlength="60" value="${val(k + 'place', e.place)}"></label><label>First day<input id="${k}date" type="date" value="${val(k + 'date', e.date)}"></label><label>Last day<input id="${k}end" type="date" value="${val(k + 'end', e.end)}"></label></div>${btn}`;
+const H = {
+  list() {
+    return `<h2>Tourneys</h2><p style="margin:8px 0">Players only see the one on the home page. Others show up for them once you put names in.</p><ul class="list sched tl">${R.list.map(e => `<li><b>${when(e)}</b><span class="grow">${esc(e.name)}<br><span class="stat">${STATUS[e.status]}, ${e.levels} of ${e.all} levels ready, ${e.people} in${e.asks ? `, <b style="color:#fff">${e.asks} waiting</b>` : ''}</span></span>${e.id === R.main ? '<span class="tag">On the home page</span>' : `<button data-act="main" data-id="${e.id}">Put on home page</button>`}<button class="${S?.id === e.id ? 'go' : ''}" data-act="work" data-id="${e.id}">${S?.id === e.id ? 'Working on this' : 'Work on this'}</button></li>`).join('')}</ul>
+    <div class="panel"><h3>Add a tourney</h3>${evForm('n', {}, '<button class="go" data-act="create">Add tourney</button>')}</div>
+    ${S ? `<div class="panel"><h3>Edit ${esc(S.event.name)}</h3>${evForm('e', S.event, '<button data-act="event">Save changes</button>')}
+    <label style="margin-top:18px">Message on the home page<input id="note1" maxlength="240" value="${val('note1', S.note)}" placeholder="Picks close Friday at 9 AM"></label><div class="row" style="margin-top:12px"><button data-act="note">Post message</button><button class="${sure('del', 'hot', '')}" data-act="remove" data-id="${S.id}">${sure('del', 'Yes, delete this tourney', 'Delete this tourney')}</button></div></div>` : ''}`;
+  },
+  levels() {
+    const k = curK(), ev = E.sec(S, k), pool = S.pool?.[k] || [], what = ev.team ? 'teams' : 'players', size = ev.levels * ev.per, cur = E.ids(S, k).map(o => ui.f['s' + o] ?? S.opts[o] ?? ''), used = cur.map(E.key), full = cur.filter(Boolean).length;
+    return `<h2>Events in this tourney</h2>${chips(true)}
+    ${S.locked ? '' : `<div class="panel"><h3>1. Pre-reg list</h3><p>Everyone signed up for ${esc(ev.name)}. Paste it or read it from screenshots.</p><textarea id="pool${k}" rows="6" aria-label="Everyone entered" placeholder="${!ev.team ? 'One player per line' : 'One team per line, like Dale Rucker / Marcus Teel'}">${val('pool' + k, pool.join('\n'))}</textarea><div class="row" style="margin-top:12px"><button data-act="savePool">Save list</button>${picBtn('pool-' + k, 'Read names from pictures')}<button data-act="fill">Put the top ${size} in the levels</button></div></div>`}
+    <h3 class="gap">${S.locked ? 'The levels' : '2. The levels'}</h3><p style="margin:8px 0 4px">${ev.per} ${what} in each level, favorites in Level 1.${pool.length && !S.locked ? ' Start typing and names from your pre-reg list pop up.' : ''} ${S.locked ? 'The event started, so only fix spelling here.' : 'If you swap a name after picks open, anyone who already saved that level gets asked to set it again.'}</p>
+    <div class="lvls">${[...Array(ev.levels).keys()].map(l => `<fieldset><legend>Level ${l + 1}</legend>${[...Array(ev.per).keys()].map(i => { const o = k + l + i; return `<input id="s${o}" list="poolnames" maxlength="84" autocomplete="off" aria-label="Level ${l + 1}, choice ${i + 1}" placeholder="${!ev.team ? 'Player' : 'Player / Partner'}" value="${val('s' + o, S.opts[o])}">`; }).join('')}</fieldset>`).join('')}</div>
+    <datalist id="poolnames">${pool.filter(n => !used.includes(E.key(n))).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <div class="row" style="margin-top:16px"><button class="go" data-act="saveNames">Save these ${what}</button>${S.status === 'setup' ? `<button data-act="openPicks" data-id="1" ${E.slots(S).length ? '' : 'disabled'}>Open picks to everyone</button>` : S.status === 'open' ? '<button data-act="openPicks" data-id="">Hide this event</button>' : ''}</div>${S.locked ? '' : `<div class="panel"><h3>Add an event</h3><p>For extras like Bounty Singles. It shows up with its own levels and adds to everyone's total.</p><div class="form"><label>Name<input id="xname" maxlength="40" value="${val('xname', '')}" placeholder="Bounty Singles"></label><label>Type<select id="xteam"><option value="">Singles players</option><option value="1" ${ui.f.xteam ? 'selected' : ''}>Doubles teams</option></select></label><label>How many levels${pickN('xlevels', 5, 1, 10)}</label><label>Names in each level${pickN('xper', 4, 2, 8)}</label></div><button class="go" data-act="addSec">Add event</button></div>
+    <div class="panel"><h3>Change ${esc(ev.name)}</h3><p>Making it smaller takes off the names that no longer fit.</p><div class="form"><label>Name<input id="yname${k}" maxlength="40" value="${val('yname' + k, ev.name)}"></label><label>How many levels${pickN('ylevels' + k, ev.levels, 1, 10)}</label><label>Names in each level${pickN('yper' + k, ev.per, 2, 8)}</label></div><div class="row"><button data-act="saveSec">Save changes</button>${E.secs(S).length > 1 ? `<button data-act="dropSec" class="${sure('sec', 'hot', '')}">${sure('sec', 'Yes, delete ' + esc(ev.name), 'Delete ' + esc(ev.name))}</button>` : ''}</div></div>`}`;
+  },
+  results() {
+    if (!S.locked) return S.status === 'setup' ? '<p>Fill in the levels and open picks first.</p>' : `<h2>Start the event</h2><p style="margin:8px 0 14px">This locks everyone's picks and shows them to the whole pool. Do it right before the first match. ${S.people.filter(e => S.picks[e.id]?.done ?? E.complete(S, S.picks[e.id])).length} of ${S.people.length} people have finished their picks.${S.asks.length ? ` ${S.asks.length} still need approval.` : ''}</p><button class="go" data-act="lock" data-id="1">Lock picks and start</button>`;
+    const k = curK(), ev = E.sec(S, k);
+    return `<h2>Which event?</h2>${chips()}<h2 style="margin-top:24px">Read results from pictures</h2><p style="margin:8px 0">Screenshot the ${esc(ev.name)} bracket or standings in the Cornhole App. It finds your ${ev.levels * ev.per} and where they finished, you check it, and the points fill in. Send it again later and the new finishes replace the old ones.</p>
+    <div class="panel"><div>${picBtn(k, 'Choose pictures')}</div>${ui.rows?.job === k ? review() : ''}</div>
+    ${demo ? '<p style="margin-top:18px"><button data-act="sampleResults">Fill in made-up results to see the standings</button></p>' : ''}
+    <div class="row gap"><h2 class="grow">Type them in</h2></div>
+    <p class="stat">Put in where each one finished in the bracket: 1 for the winner, 5 for 5th, and so on.${ev.team ? " If a team didn't make the bracket or didn't play, put 999." : " If someone didn't play, put 999."} A level scores once everyone in it has a finish.</p>
+    <div class="lvls">${[...Array(ev.levels).keys()].map(n => k + n).filter(l => E.choices(S, l).length).map(l => { const act = E.actual(S, l); return `<fieldset><legend>Level ${+l[1] + 1}</legend>${E.choices(S, l).map(o => { const t = S.stats[o] || {}; return `<div class="rs"><b class="no">${act ? act[o][0] + 1 : ''}</b><span>${esc(S.opts[o])}</span><input id="r${o}place" data-stat="place" data-id="${o}" inputmode="numeric" placeholder="Finish" aria-label="${esc(S.opts[o])}, finish" value="${esc(t.place ?? '')}"></div>`; }).join('')}</fieldset>`; }).join('')}</div>
+    <h2 class="gap">Wrap it up</h2><p style="margin:8px 0 14px">Finishing the event crowns the winner and adds everyone's points to the season standings.</p>
+    <div class="row">${S.status === 'over' ? '<button data-act="finish" data-id="">Reopen the event</button>' : '<button class="go" data-act="finish" data-id="1">Finish the event</button>'}<button data-act="lock" data-id="">Reopen picks</button></div>`;
+  },
+  people() {
+    const all = E.slots(S).length, who = p => `<span class="grow"><b>${esc(p.name)}</b><br><span class="stat">${esc(p.email || 'Host')}`;
+    return `<div class="panel" style="margin-top:0"><h3>Send this link</h3><p>Text it or post it. People put in their name and email, then show up here for you to approve.</p>${S.status === 'setup' ? '<p style="margin:0">Open picks on the Names tab first, so the link has something to show.</p>' : demo ? '<p style="margin:0">Your real link shows here once the app is live.</p>' : `<div class="row"><input id="share" readonly class="grow" aria-label="Link to send" value="${esc(location.origin + '/?t=' + S.id)}"><button class="go" data-act="copy">Copy link</button></div>`}</div>
+    <div class="row gap names"><h2 class="grow">Waiting for approval${S.asks.length ? ` (${S.asks.length})` : ''}</h2>${S.asks.length > 1 ? '<button class="go" data-act="approveAll">Approve everyone</button>' : ''}</div><ul class="list tl">${S.asks.map(p => `<li>${who(p)}${S.people.some(x => x.email === p.email) ? ', already in from another phone' : ''}</span></span><button class="go" data-act="approve" data-id="${esc(p.id)}" aria-label="Approve ${esc(p.name)}">Approve</button><button data-act="deny" data-id="${esc(p.id)}" aria-label="Turn down ${esc(p.name)}">No</button></li>`).join('') || '<li class="dim">Nobody is waiting.</li>'}</ul>
+    <h2 class="gap">Approved (${S.people.length})</h2><form class="row" id="addform" style="align-items:flex-end;margin:12px 0 4px"><label class="grow" style="flex-basis:180px">Name<input id="aname" maxlength="24" autocomplete="off" value="${val('aname', '')}"></label><label class="grow" style="flex-basis:200px">Email<input id="amail" type="email" maxlength="120" autocomplete="off" value="${val('amail', '')}"></label><button class="go">Add person</button></form><p class="stat" style="margin-bottom:6px">Anyone you add can open the link, type that same email and start picking. No waiting.</p><ul class="list tl">${S.people.map(e => { const p = S.picks[e.id], n = p ? p.n ?? E.made(S, p) : 0; return `<li>${who(e)}, ${n === all && n ? 'picks are in' : n ? `${n} of ${all} levels done` : e.open ? 'hasn\'t opened the link yet' : 'no picks yet'}</span></span><button data-act="kick" data-id="${esc(e.id)}" class="${sure('k' + e.id, 'hot', '')}">${sure('k' + e.id, 'Yes, delete', 'Delete')}</button></li>`; }).join('') || '<li class="dim">Nobody yet.</li>'}</ul>
+    ${S.no.length ? `<h2 class="gap">Turned down</h2><ul class="list tl">${S.no.map(p => `<li>${who(p)}</span></span><button data-act="approve" data-id="${esc(p.id)}">Approve after all</button></li>`).join('')}</ul>` : ''}
+    <h2 class="gap">Hosts</h2><p style="margin:8px 0">Hosts approve people and can do everything on this tab.</p><ul class="list">${(R.hosts || []).map(h => `<li><b class="grow">${esc(h.name)}</b>${R.hosts.length > 1 ? `<button data-act="dropHost" data-id="${esc(h.id)}" class="${sure('h' + h.id, 'hot', '')}">${sure('h' + h.id, 'Yes, remove', 'Remove')}</button>` : ''}</li>`).join('')}</ul>
+    ${demo ? '<p class="dim" style="margin-top:12px">In the live app, you and Crabtree each get your own login here. You get to it with your private link. Players never see a sign-in button.</p><p style="margin-top:14px"><button data-act="restart">Start the preview over</button></p>' : `<form class="panel" id="hostform"><h3>Add a host</h3><p>Make up a password for them. They can change it after they sign in.</p><div class="form"><label>Name<input id="hname" maxlength="24" autocomplete="off" value="${val('hname', '')}"></label><label>Password, 8 characters or more<input id="hpass" type="password" autocomplete="new-password"></label></div><button class="go">Add host</button></form>
+    <form class="panel" id="passform"><h3>Change my password</h3><div class="form"><label>New password<input id="npass" type="password" autocomplete="new-password"></label></div><button>Change password</button></form><p style="margin-top:18px"><button data-act="logout">Sign out</button></p>`}`;
+  }
+};
+
+/* reading pictures */
+const picBtn = (job, t) => demo && !sample ? '<span class="dim">Picture reading isn\'t available in this view.</span>' : reading ? '<b role="status">Reading the pictures. This can take up to a minute.</b>' : `<label class="file">${t}<input type="file" id="pic-${job}" data-job="${job}" accept="image/*" multiple></label>`;
+async function shrink(f) {
+  const u = URL.createObjectURL(f), im = new Image(); im.src = u;
+  try { await im.decode(); } finally { URL.revokeObjectURL(u); }
+  const k = Math.min(1, 1700 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', .82));
+}
+const b64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(b); });
+async function readPics(job, files) {
+  if (reading) return;
+  if (files.length > 5) say('Reading the first 5. Send the rest after.');
+  reading = true; ui.rows = null; render();
+  const id = S.id;
+  try {
+    const blobs = []; for (const f of files.slice(0, 5)) blobs.push(await shrink(f).catch(() => { throw Error('One of those didn’t open as a picture. Try a screenshot.'); }));
+    let out;
+    if (demo) out = Reader.clean((await sample(Reader.prompt(job, S, blobs.length), { images: blobs, cache: false })).text);
+    else out = (await call('read', { job, e: id, imgs: await Promise.all(blobs.map(b64)) }, id)).read;
+    if (S.id !== id) throw Error('You switched tourneys while it was reading. Send the pictures again.');
+    if (job.startsWith('pool')) {
+      const f = 'pool' + job.slice(-1), t = out.rows.filter(r => r.p).map(r => r.q ? `${r.p} / ${r.q}` : r.p);
+      if (!t.length) throw Error(out.note || 'No names found in those pictures.');
+      ui.f[f] = [ui.f[f] ?? (S.pool[f.slice(-1)] || []).join('\n'), ...t].filter(Boolean).join('\n'); say(out.note || `Read ${t.length} names. Check them, then save the list.`);
+    } else {
+      const rows = out.rows.filter(r => S.opts[r.id]).map(r => ({ o: r.id, seen: r.seen, sure: E.same(r.seen, S.opts[r.id]) === 2, place: r.place }));
+      if (!rows.length) throw Error(out.note || 'None of your names are in those pictures.');
+      ui.rows = { job, note: out.note, rows };
+    }
+  } catch (x) { say(x.code === 'rate_limited' ? 'The reader is busy. Try again in a minute.' : x.message || 'Could not read that. Try again.'); }
+  reading = false; render();
+}
+function review() {
+  const r = ui.rows, ev = E.sec(S, r.job);
+  return `<div class="gap"><h3>Check before it counts</h3><p style="margin:6px 0">Found ${r.rows.length} of your ${E.ids(S, r.job).filter(o => S.opts[o]).length}.${r.note ? ` ${esc(r.note)}` : ''} Red ones were read a little differently, so look at those first. Blank means still playing.</p>
+  <div class="rd"><b>${ev.team ? 'Team' : 'Player'}</b><b>Finish</b><span></span></div>${r.rows.map((x, i) => [x, i]).sort((a, b) => a[0].sure - b[0].sure).map(([x, i]) => `<div class="rd"><span>${esc(S.opts[x.o])}${x.sure ? '' : `<br><small class="bad">Read as ${esc(x.seen || 'nothing')}</small>`}</span><input id="rp${i}" data-row="${i}" data-k="place" inputmode="numeric" aria-label="${esc(S.opts[x.o])} finish" value="${esc(x.place ?? '')}"><button data-act="dropRow" data-id="${i}" style="padding:0" aria-label="Leave out ${esc(S.opts[x.o])}">X</button></div>`).join('')}
+  <div class="row" style="margin-top:14px"><button class="go" data-act="useRows" ${r.rows.length ? '' : 'disabled'}>Count these points</button><button data-act="tossRows">Throw this out</button></div></div>`;
+}
+
+/* the scrolling score strip: last winner, then this event */
+let crawlNow = '';
+function crawl() {
+  const last = shown().filter(e => e.win).sort((a, b) => (b.end || b.date || '').localeCompare(a.end || a.date || ''))[0], out = [];
+  if (last) out.push(`<span class="hd w">Last winner</span><span>${esc(last.win.name)} won the ${esc(last.name)} <i>${last.win.total} points</i></span>`);
+  if (S?.locked && S.people.length) out.push(`<span class="hd">${esc(S.event.name)}${S.status === 'over' ? ', final' : ''}</span>` + E.score(S).slice(0, 15).map(r => `<span>${r.rank}. ${esc(r.name)} <i>${r.total}</i></span>`).join(''));
+  else if (S?.status === 'open') out.push(`<span class="hd">${esc(S.event.name)}</span><span>Picks are open. ${S.people.length} in so far</span>`);
+  const soon = shown().filter(e => e.status === 'setup' && e.date && e.date >= today() && e.id !== S?.id).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
+  if (soon.length) out.push('<span class="hd">Coming up</span>' + soon.map(e => `<span>${esc(e.name)} <i>${when(e)}</i></span>`).join(''));
+  const h = out.join(''), box = $('#crawl'); box.hidden = !h;
+  if (h === crawlNow) return; crawlNow = h;   // leave it scrolling unless something changed
+  const run = box.querySelector('.run'); run.innerHTML = `<div>${h}</div>`; if (!h) return;
+  // repeat until it's wider than the screen so the loop has no gap
+  const one = run.firstElementChild, n = Math.max(1, Math.ceil(innerWidth / Math.max(1, one.offsetWidth))); one.innerHTML = h.repeat(n);
+  const copy = one.cloneNode(true); copy.setAttribute('aria-hidden', 'true'); run.append(copy); run.style.animationDuration = `${Math.round(one.offsetWidth / 55)}s`;
+}
+$('#crawlbtn').addEventListener('click', e => { const on = $('#crawl').classList.toggle('stop'), b = e.currentTarget; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Start the scrolling scores' : 'Pause the scrolling scores'); });
+
+/* drawing the page */
+let drag = null, hostKey = '';
+// Hosts get in with a private link ending in #crew- and a key. The server checks the key; nothing on the page points to it.
+const view = () => {
+  const v = location.hash.slice(1), k = /^crew-([a-z0-9]{16})$/.exec(v);
+  if (k) { hostKey = k[1]; return me?.host ? 'host' : 'login'; }
+  return !Object.hasOwn(V, v) || v === 'login' || (v === 'host' && !me?.host) ? 'home' : v;
+};
+function render() {
+  if (!R || drag) return;
+  const el = document.activeElement, f = el?.id, keep = f && /INPUT|TEXTAREA|SELECT/.test(el.tagName) && !/file|checkbox/.test(el.type) ? el.value : null, pos = el?.selectionStart;
+  const pw = [...document.querySelectorAll('input[type=password]')].map(p => [p.id, p.value]);
+  $('#app').innerHTML = V[view()]();
+  crawl();
+  const n = $('#note'); n.hidden = !demo;
+  if (demo) n.firstElementChild.innerHTML = `<div class="row"><span class="grow">Preview with made-up names and results. Nothing here is saved to a real site.</span><span class="row" role="group" aria-label="Preview as">${[['host', 'I\'m a host'], ['player', 'I\'m a player']].map(([k, t]) => `<button data-act="as" data-id="${k}" aria-pressed="${D.as === k}">${t}</button>`).join('')}</span></div>`;
+  const hl = $('#hostlink'); hl.hidden = !me?.host; hl.textContent = asking() ? `Host (${asking()})` : 'Host';
+  document.querySelectorAll('nav a').forEach(a => a.hash.slice(1) === view() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  pw.forEach(([id, v]) => { const p = document.getElementById(id); if (p) p.value = v; });
+  const e = f && document.getElementById(f);
+  if (e) { if (keep != null && !(f in ui.f)) e.value = keep; e.focus({ preventScroll: true }); try { e.setSelectionRange(pos, pos); } catch {} }
+}
+const form = k => ({ name: $(`#${k}name`).value, place: $(`#${k}place`).value, date: $(`#${k}date`).value, end: $(`#${k}end`).value });
+const forget = (...ks) => ks.forEach(k => { for (const id in ui.f) if (id === k || (k.endsWith('*') && id.startsWith(k.slice(0, -1)))) delete ui.f[id]; });
+const ask = k => { if (ui.sure === k) { ui.sure = ''; return true; } ui.sure = k; render(); };
+const lines = t => t.split('\n').map(l => l.trim()).filter(Boolean);
+async function savePicks() {
+  const c = Object.fromEntries(E.slots(S).map(l => [l, order(l)]));
+  if (await send('pick', { c }, 'Your picks are saved')) { ui.pend = {}; render(); }
+}
+const local = {
+  open: d => { ui.open = ui.open === d.id ? '' : d.id; }, tab: d => { ui.tab = d.id; ui.open = ''; }, kind: d => { ui.k = d.id; },
+  dropRow: d => { ui.rows.rows.splice(d.id, 1); }, tossRows: () => { ui.rows = null; },
+  fill: () => { const l = lines($('#pool' + ui.k).value); if (!l.length) return say('Add some names to the list first.'); E.ids(S, ui.k).forEach((o, i) => { ui.f['s' + o] = l[i] || ''; }); say('Filled in. Move anyone you want, then save.'); }
+};
+const on = {
+  see: d => { ui.ev = d.id; ui.pend = {}; scrollTo(0, 0); return send('get'); },
+  work: d => { ui.ev = d.id; ui.tab = 'levels'; ui.rows = null; ui.pend = {}; ui.f = {}; return send('get'); },
+  savePicks,
+  st: d => { ui.st = d.id; if (d.id === 'season') return send('season'); render(); },
+  create: async () => { const j = await send('create', form('n'), 'Tourney added'); if (j) { ui.f = {}; ui.tab = 'levels'; render(); } },
+  event: async () => { if (await send('event', form('e'), 'Changes saved')) forget('e*'); },
+  note: async () => { if (await send('note', { text: $('#note1').value }, 'Message posted')) forget('note1'); },
+  remove: d => ask('del') && (ui.f = {}, send('remove', { id: d.id }, 'Tourney deleted')),
+  main: d => send('main', { id: d.id }, "That's now on the home page"),
+  saveNames: async () => { const k = ui.k; if (await send('names', { k, names: E.ids(S, k).map(o => $('#s' + o).value) }, j => j.out.moved ? `Saved. ${j.out.moved} saved levels were cleared, so those people need to set them again` : 'Levels saved')) { forget('s' + k + '*'); render(); } },
+  addSec: async () => { const j = await send('section', { name: $('#xname').value, team: !!$('#xteam').value, levels: $('#xlevels').value, per: $('#xper').value }, 'Event added. Now put the names in'); if (j) { forget('x*'); ui.k = j.out.k; render(); scrollTo(0, 0); } },
+  saveSec: async () => { const k = ui.k; if (await send('section', { k, name: $('#yname' + k).value, levels: $('#ylevels' + k).value, per: $('#yper' + k).value }, 'Event saved')) { forget('y*', 's' + k + '*'); render(); } },
+  dropSec: () => { if (!ask('sec')) return; const k = ui.k; forget('y*', 's' + k + '*', 'pool' + k); return send('dropSection', { k }, 'Event deleted'); },
+  savePool: async () => { const f = 'pool' + ui.k; if (await send('pool', { k: ui.k, text: $('#' + f).value }, 'List saved')) { forget(f); render(); } },
+  openPicks: d => send('open', { on: !!d.id }, d.id ? 'Picks are open' : 'Hidden from players'),
+  lock: d => send('lock', { on: !!d.id }, d.id ? 'Picks are locked. Game on' : 'Picks are open again'),
+  finish: d => send('finish', { on: !!d.id }, d.id ? 'Event finished' : 'Event reopened'),
+  kick: d => ask('k' + d.id) && send('kick', { id: d.id }, 'Deleted'), dropHost: d => ask('h' + d.id) && send('dropHost', { id: d.id }),
+  approve: d => send('approve', { id: d.id }, 'Approved. They can pick now'), approveAll: () => send('approve', { all: true }, j => `Approved ${j.out.n}`), deny: d => send('deny', { id: d.id }, 'Turned down'),
+  copy: async () => { const i = $('#share'); try { await navigator.clipboard.writeText(i.value); say('Link copied'); } catch { i.focus(); i.select(); say('Press copy on your keyboard'); } },
+  as: async d => { ui.pend = {}; ui.rows = null; await send('as', { who: d.id }); if (d.id === 'player' && view() === 'host') location.hash = 'home'; },
+  logout: async () => { ui.pend = {}; await send('logout'); location.hash = 'home'; },
+  useRows: async () => { const r = ui.rows; if (await send('results', { k: r.job, rows: r.rows.map(({ o, place }) => ({ o, place })) }, j => `${j.out.filled} finishes saved`)) { ui.rows = null; render(); } },
+  sampleResults: async () => { await send('sampleResults'); ui.st = 'event'; location.hash = 'standings'; },
+  restart: async () => { ui.ev = null; ui.f = {}; ui.pend = {}; await send('restart', {}, 'Preview started over'); }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act],[data-go]'); if (!b) return;
+  const d = b.dataset;
+  if (d.go) { location.hash = d.go; return; }
+  if (!['remove', 'kick', 'dropHost', 'dropSec'].includes(d.act)) ui.sure = '';
+  if (local[d.act]) { local[d.act](d); render(); } else on[d.act]?.(d);
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const id = e.target.id;
+  if (id === 'askform') { if (await send('ask', me ? {} : { name: $('#jname').value, email: $('#jmail').value.trim() }, 'Request sent')) { forget('jname', 'jmail'); render(); } }
+  else if (id === 'addform') { if (await send('addPerson', { name: $('#aname').value, email: $('#amail').value.trim() }, 'Added')) { forget('aname', 'amail'); render(); } }
+  else if (id === 'loginform') { if (await send(R.setup ? 'claim' : 'login', { name: $('#lname').value, pass: $('#lpass').value, keep: $('#lkeep').checked, key: hostKey }, x => `Welcome, ${x.me.name}`)) { forget('lname'); ui.tab = 'list'; location.hash = 'host'; } }
+  else if (id === 'hostform') { if (await send('addHost', { name: $('#hname').value, pass: $('#hpass').value }, 'Host added. Send them their name and password')) { forget('hname'); $('#hpass').value = ''; render(); } }
+  else if (id === 'passform') { if (await send('myPass', { pass: $('#npass').value }, 'Password changed')) $('#npass').value = ''; }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.row) { const v = t.value.trim(); ui.rows.rows[t.dataset.row][t.dataset.k] = v === '' || !isFinite(v) ? null : +v; }
+  else if (t.id && !/password|file|checkbox/.test(t.type) && !t.dataset.stat) ui.f[t.id] = t.value;
+});
+document.addEventListener('change', async e => {
+  const t = e.target, d = t.dataset;
+  if (t.id === 'lkeep') ui.keep = t.checked;
+  else if (d.job) { const fs = [...t.files]; if (fs.length) readPics(d.job, fs); }
+  else if (d.stat) send('stat', { o: d.id, k: d.stat, v: t.value.trim() });
+});
+addEventListener('hashchange', () => { ui.sure = ''; $('#toast').textContent = ''; render(); scrollTo(0, 0); if (view() === 'standings' && ui.st === 'season') send('season'); });
+
+/* sliding names up and down */
+const commit = ol => { ui.pend[ol.dataset.l] = [...ol.children].map(li => li.dataset.o); };
+const renumber = ol => [...ol.children].forEach((li, i) => { li.querySelector('.no').textContent = i + 1; });
+document.addEventListener('pointerdown', e => {
+  const li = e.target.closest('.ord li'); if (!li || S.locked || e.button || drag) return;
+  if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return;   // on a phone the rest of the row still scrolls the page
+  e.preventDefault(); drag = { li, ol: li.parentNode, y: e.clientY, id: e.pointerId }; li.classList.add('up'); try { li.setPointerCapture(e.pointerId); } catch {}
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { li, ol } = drag; let dy = e.clientY - drag.y;
+  for (;;) {
+    const sib = dy > 0 ? li.nextElementSibling : li.previousElementSibling, h = sib && Math.abs(sib.offsetTop - li.offsetTop);
+    if (!sib || Math.abs(dy) < h / 2) break;
+    const was = li.offsetTop; dy > 0 ? sib.after(li) : sib.before(li);
+    const moved = li.offsetTop - was; drag.y += moved; dy -= moved; renumber(ol);
+  }
+  li.style.transform = `translateY(${dy}px)`;
+});
+const drop = e => { if (!drag || e.pointerId !== drag.id) return; const { li, ol } = drag; li.style.transform = ''; li.classList.remove('up'); commit(ol); drag = null; render(); };
+document.addEventListener('pointerup', drop); document.addEventListener('pointercancel', drop);
+document.addEventListener('keydown', e => {
+  const g = e.target.closest?.('.grip'), up = e.key === 'ArrowUp'; if (!g || !up && e.key !== 'ArrowDown') return;
+  e.preventDefault(); const li = g.closest('li'), sib = up ? li.previousElementSibling : li.nextElementSibling; if (!sib) return;
+  up ? sib.before(li) : sib.after(li); commit(li.parentNode); render(); document.getElementById(g.id)?.focus();
+});
+
+/* start up */
+(async () => {
+  const hot = window.claude?.hot, old = await new Promise(r => hot?.ready ? hot.ready(r) : r(hot?.data));
+  if (old?.ui?.pend) ui = { ...ui, ...old.ui };
+  hot?.snapshot?.(() => ({ ui, D }));
+  const t = new URLSearchParams(location.search).get('t'); if (t) ui.ev = t;   // the link hosts send out
+  demo = !!window.claude || /claude/.test(location.hostname);
+  while (!demo && !R) try { take(await call('get')); } catch {
+    $('#app').innerHTML = '<section class="sun"><div class="wrap"><h1>Can\'t reach the server</h1><p>Check your signal. This page keeps trying.</p></div></section>';
+    await new Promise(r => setTimeout(r, 4000));
+  }
+  if (demo) {
+    try { D = old?.D || JSON.parse(localStorage.getItem(KEY)); } catch {}
+    if (!D?.season) D = freshDemo();
+    take(demoCall('get'));
+    window.claude?.use?.('sample').then(async s => { if (s && (await s.limits()).images) { sample = s; render(); } }).catch(() => {});
+  }
+  render(); poll();
+})();
+}

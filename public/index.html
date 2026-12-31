@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crab Cakes Fantasy Cornhole League</title>
+<meta name="claude:search" content="A preview of a cornhole pick'em app. Players ask to join with a name and email, get approved by a host, slide four names into order in each of five doubles and five singles levels, and follow event and season standings. A host side adds tourneys, fills the levels and reads results from bracket pictures. Black and red with a crab mascot in a crown and sunglasses. Also known as a tiered fantasy pool.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{--navy:#0a0b0a;--ink:#fff;--crab:#d0122a;--sky:#1e1f21;--line:#3b3d41;--soft:#b9bbc0}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+html{background:var(--navy)}body::before{content:'';position:fixed;inset:0;z-index:-1;background:url(bg.jpg) center/max(1150px,100vw) auto no-repeat}body{margin:0;color:var(--ink);color-scheme:dark;font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Figtree,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(38px,6.5vw,64px)}h2{font-size:32px}h3{font-size:23px}p{margin:0;max-width:62ch}
+.wrap{max-width:1120px;margin:auto;padding:0 16px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:2px solid #85878c;background:var(--sky);border-radius:8px;padding:6px 16px;font-weight:800}
+button.go{background:var(--crab);border-color:var(--crab)}.hero button.big{width:100%;max-width:460px;min-height:72px;margin-top:8px;font-size:26px;font-weight:800;border-radius:14px}button.hot{background:var(--crab);border-color:var(--crab);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{border:2px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px;width:100%;background:var(--sky)}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+label{font-weight:600;display:block}.dim{color:var(--soft)}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:5}
+header .wrap{display:flex;align-items:center;gap:12px;min-height:64px}
+.logo{width:48px;height:48px;flex:none;border-radius:8px}
+.brand{font:800 20px/1 "Barlow Condensed",sans-serif;flex:1}
+nav{display:flex;gap:4px}nav a{color:#fff;text-decoration:none;font-weight:600;padding:10px 12px;border-radius:8px;text-align:center}
+nav a[aria-current]{background:var(--crab)}
+@media(max-width:760px){nav{position:fixed;inset:auto 0 0 0;background:var(--navy);padding:6px 4px;justify-content:space-around;z-index:6}nav a{padding:12px 2px;font-size:13px;flex:1 1 auto}.two.live>:first-child{order:2}body{padding-bottom:64px}}
+.note{background:var(--sky);color:var(--soft);font-size:14px;padding:8px 0}
+main section{padding:32px 0}
+.sun,section[style*='--crab']{background:repeating-conic-gradient(from 3deg at 74% 46%,#d0122a 0 7.5deg,#b90f25 7.5deg 15deg)!important}.sun button,.sun input{background:var(--navy);border-color:var(--navy);color:#fff}
+</style>
+<header><div class="wrap"><img class="logo" src="crab.png" alt=""><div class="brand">Crab Cakes Fantasy Cornhole League</div>
+<nav aria-label="Main"><a href="#home">Home</a><a href="#picks">Picks</a><a href="#standings">Standings</a><a href="#host" id="hostlink">Host</a></nav></div></header>
+<div class="crawl" id="crawl" hidden><button id="crawlbtn" aria-label="Pause the scrolling scores" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 1h3.500v12H2zM8.500 1H12v12H8.500z" fill="currentColor"/></svg></button><div class="belt"><div class="run"></div></div></div>
+<div class="note" id="note" hidden><div class="wrap"></div></div>
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:center}
+.hero p{font-size:18px;margin:12px 0 20px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px}
+.steps>div{border-top:4px solid var(--crab);padding:14px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.steps button{margin-top:auto}
+.list{list-style:none;margin:12px 0 0;padding:0}.list li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
+.seed{width:2.2em;text-align:right;font-weight:800;color:var(--soft)}.star{border:0;padding:0;width:44px;background:none}.star svg{display:block;margin:auto}
+.grid{overflow-x:auto}.grid table{border-collapse:collapse;width:100%;font-size:14px}.grid td,.grid th{border-bottom:1px solid var(--line);padding:8px;text-align:left}.grid th:first-child{position:sticky;left:0;background:var(--navy);min-width:120px}.grid .mine{background:#4a0c17}
+.match{border-bottom:2px solid var(--line);padding:14px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 150px;gap:10px;align-items:center}
+.match button{min-height:56px;width:100%}.match .pick[aria-pressed=true]{background:var(--crab);border-color:var(--crab)}.match .in{background:var(--crab);border-color:var(--crab);color:#fff}
+.match .hole{border-style:dashed;font-size:14px}.match .hole.in{border-style:solid}
+.match small{grid-column:1/-1}
+.won{background:#fff;color:var(--navy);border:1px solid var(--navy);border-radius:5px;padding:1px 7px;font-size:13px}
+.rank{list-style:none;margin:16px 0 0;padding:0}.rank>li{border-bottom:2px solid var(--line)}.rank>li.mine{background:#4a0c17}
+.rank .r{display:grid;grid-template-columns:44px minmax(0,1fr) 72px;gap:12px;align-items:center;width:100%;border:0;border-radius:0;background:none;text-align:left;padding:12px 8px}
+.rank .n{font:800 28px/1 "Barlow Condensed",sans-serif}.rank .n small{display:block;font:600 13px Figtree,sans-serif}.rank .tot{font:800 28px/1 "Barlow Condensed",sans-serif;text-align:right}
+.bar{display:flex;height:12px;background:#303236;border-radius:3px;overflow:hidden;margin-top:6px}.bar i{display:block;transition:width .5s}.bar i:first-child{background:#a9abb0}.bar i:last-child{background:#f0263f}
+.open{padding:0 8px 16px 64px;display:grid;gap:4px;font-size:15px}.open div{display:flex;justify-content:space-between;gap:12px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:14px 0}
+.res{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,68px);gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px 40px;margin-top:16px}.rules dl{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:8px 0 0}.rules dd{margin:0;font-weight:800;text-align:right}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--sky);color:#fff;padding:12px 18px;border-radius:8px;border:2px solid var(--crab);font-weight:600;z-index:9;max-width:90vw}#toast:empty{display:none}
+@media(max-width:760px){main section{padding:24px 0}.sun .row>.grow{flex-basis:220px}.hero{grid-template-columns:minmax(0,1fr);gap:20px}.hero .biglogo{order:-1;width:min(100%,300px)}.hero p{font-size:16px}.steps,.two{grid-template-columns:minmax(0,1fr)}.steps>div{padding-bottom:20px}.match{grid-template-columns:1fr 1fr}.match .hole{grid-column:1/-1;min-height:44px}.open{padding-left:8px}.res{grid-template-columns:minmax(0,1fr) repeat(4,48px);font-size:14px}.res input{padding:6px}}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px}.tabs button{flex:none}.tabs button[aria-pressed=true]{background:var(--crab);border-color:var(--crab)}
+.tl li{flex-wrap:wrap}.tl button{padding:6px 12px}.stat{font-size:14px;color:var(--soft)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chips button{padding:4px 12px;font-size:14px}.chips button[aria-pressed=true]{background:var(--crab);border-color:var(--crab)}
+.panel{background:var(--sky);border-radius:8px;padding:18px;margin-top:20px}.panel input,.panel select,.panel textarea{background:var(--navy)}.panel>p{margin:6px 0 12px}
+.gap{margin-top:36px}.six{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;padding:6px 0 14px}.six label{font-size:14px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:22px;min-height:22px;height:22px;accent-color:var(--crab)}
+.rd{display:grid;grid-template-columns:minmax(0,1fr) 72px 44px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.rd small{color:var(--soft)}.rd .bad{color:#ff8593}
+.file{display:inline-flex;align-items:center;min-height:44px;border:2px solid var(--crab);background:var(--crab);border-radius:8px;padding:6px 16px;font-weight:800;cursor:pointer}.file input{position:absolute;opacity:0;width:1px;min-height:0;height:1px;padding:0}.file:focus-within{outline:3px solid #fff}
+.sun .dim{color:#ffdfe3}.login{max-width:420px}.login label{margin-bottom:12px}.login .keep{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}.login .keep input{width:24px;height:24px;min-height:0;margin:0;flex:none;accent-color:#0b0b0b}
+.lvs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:26px 32px;margin-top:14px}.lv{border-top:4px solid var(--crab);padding-top:12px}
+.ord{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;position:relative}.ord li{display:flex;align-items:center;gap:12px;background:var(--sky);border:2px solid var(--line);border-radius:8px;padding:6px 6px 6px 12px;min-height:58px;line-height:1.25;user-select:none;-webkit-user-select:none}
+.ord li:has(.grip){cursor:grab}.ord li:first-child{background:var(--crab);border-color:var(--crab)}.ord li.up{z-index:3;position:relative;border-color:#fff;cursor:grabbing}.ord li:not(.up){transition:background .15s}
+.no{font:800 26px/1 "Barlow Condensed",sans-serif;width:20px;flex:none}.grip{border:0;background:none;width:52px;padding:0;flex:none;touch-action:none;cursor:grab;display:grid;place-items:center}.pt{font:800 24px/1 "Barlow Condensed",sans-serif;padding-right:8px;min-width:44px;text-align:right}.ord .stat{color:inherit;text-align:right;max-width:90px}
+.panel:first-child{margin-top:24px}.note .row{gap:8px}.note button{min-height:38px;padding:4px 12px;font-size:14px}.note button[aria-pressed=true]{background:var(--crab);border-color:var(--crab);color:#fff}
+.biglogo{justify-self:center;width:min(100%,460px);height:auto}.names h2{flex-basis:220px}
+.crawl{display:flex;align-items:stretch;background:#fff;color:var(--navy);height:38px;overflow:hidden}.crawl button{flex:none;width:44px;min-height:0;border:0;border-radius:0;background:var(--crab);color:#fff;padding:0;display:grid;place-items:center}
+.belt{flex:1;overflow:hidden}.run{display:flex;width:max-content;height:100%;animation:crawl linear infinite}.crawl.stop .run,.belt:hover .run{animation-play-state:paused}.run>div{display:flex;align-items:center;flex:none;font:800 19px/1 "Barlow Condensed",sans-serif;white-space:nowrap}.run span{padding:0 16px}.run .hd{background:var(--navy);color:#fff;height:100%;display:flex;align-items:center}.run .hd.w{background:var(--crab)}.run i{font-style:normal;color:var(--crab)}
+@keyframes crawl{to{transform:translateX(-50%)}}@media(prefers-reduced-motion:reduce){.belt{overflow-x:auto}.run>div+div{display:none}}
+.savebar{position:sticky;bottom:0;background:#303236;padding:10px 0;z-index:4}
+.lvls{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-top:14px}fieldset{border:0;border-top:4px solid var(--crab);margin:0;padding:10px 0 0;display:grid;gap:8px}legend{font:800 23px/1.05 "Barlow Condensed",sans-serif;padding:0;float:left;width:100%;margin-bottom:8px}
+.rs{display:grid;grid-template-columns:20px minmax(0,1fr) 76px;gap:8px;align-items:center;line-height:1.25}.rs input{padding:6px}.pt small{font:600 13px Figtree,sans-serif}.ord.fin li:first-child{background:var(--sky);border-color:var(--line)}.ord.fin .pt{color:#ff8593}
+.list li.mine{background:#4a0c17;padding-inline:8px}.bar i:first-child{background:#f0263f}div.r{cursor:default}
+@media(max-width:760px){.savebar{bottom:58px}body::before{background-size:auto 62vh;background-position:50% 55%}.sun{background:repeating-conic-gradient(from 3deg at 50% 150px,#d0122a 0 7.5deg,#b90f25 7.5deg 15deg)!important}.hero .biglogo{width:min(100%,300px)}.note .grow{flex:1 1 100%}}
+[hidden]{display:none!important}
+</style>
+<main id="app"></main>
+<div id="toast" role="status"></div>
+<script src="engine.js"></script>
+<script src="ops.js"></script>
+<script src="reader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
