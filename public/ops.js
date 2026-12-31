@@ -26,6 +26,7 @@
       const day = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
       const e = { name: text(a.name, 60) || fail('Give the tourney a name.'), date: day(a.date), end: day(a.end), place: text(a.place, 60) };
       if (e.end && e.end < e.date) fail('The last day is before the first day.');
+      if (s.event.pic) e.pic = s.event.pic;
       s.event = e;
     },
     note(s, me, a) { s.note = text(a.text, 240); },

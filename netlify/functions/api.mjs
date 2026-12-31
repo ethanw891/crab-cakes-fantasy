@@ -169,8 +169,18 @@ const top = {
   async remove(a, me) {
     needHost(me); const k = eventKey(a.id);
     await change('index', x => { x.list = x.list.filter(e => e.id !== a.id); if (x.main === a.id) x.main = x.list[0]?.id || null; }, index);
-    await sql`DELETE FROM docs WHERE k = ${k}`;
+    await sql`DELETE FROM docs WHERE k = ${k}`; const p = 'pic:' + a.id; await sql`DELETE FROM docs WHERE k = ${p}`;
     await change('season', x => { if (!x[a.id]) return false; delete x[a.id]; }, () => ({}));
+  },
+  // A tourney's own picture. The browser shrinks it to a JPEG before it gets here.
+  async pic(a, me, now, req, e) {
+    needHost(me); const k = eventKey(e); let v = 'none';
+    if (a.img) {
+      if (typeof a.img !== 'string' || a.img.length > 1.2e6 || !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(a.img)) fail('That did not come through as a picture. Try another one.');
+      if (!await get(k)) fail('That tourney is gone.');
+      v = randomBytes(6).toString('hex'); await change('pic:' + e, d => { d.v = v; d.b = a.img; }, () => ({}));
+    }
+    const { d } = await change(k, s => { s.event.pic = v; }); await saveSummary(d);
   },
   async main(a, me) { needHost(me); await change('index', x => { if (!x.list.some(e => e.id === a.id)) fail('That tourney is gone.'); x.main = a.id; }, index); },
   async addHost(a, me, now) {
@@ -214,6 +224,11 @@ export default async req => {
   const now = Date.now();
   const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
   const say = (o, status = 200) => new Response(JSON.stringify(o), { status, headers });
+  if (req.method === 'GET') {
+    const q = new URL(req.url).searchParams, id = q.get('pic') || '', d = /^t[a-z0-9]{1,16}$/.test(id) ? (await get('pic:' + id))?.d : null;
+    if (!d || d.v !== q.get('v')) return say({ error: 'No picture' }, 404);
+    return new Response(Buffer.from(d.b, 'base64'), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable', 'netlify-vary': 'query=pic|v' } });
+  }
   if (req.method !== 'POST') return say({ error: 'POST only' }, 405);
   if (!(req.headers.get('content-type') || '').startsWith('application/json')) return say({ error: 'Bad request' }, 415);
   try {
