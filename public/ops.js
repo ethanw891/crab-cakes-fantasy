@@ -8,11 +8,11 @@
   const player = {
     pick(s, me, a, now) { E.pick(s, me, a.c, now); },
     ask(s, me) {
+      // An approved email gets straight back in from any phone or browser, even after picks lock
+      const spot = s.people.find(x => x.id === me.id) || (me.email && s.people.find(x => x.email === me.email));
+      if (spot) { delete spot.open; if (me.email) s.asks = s.asks.filter(x => x.email !== me.email); return { as: spot.id, name: spot.name }; }
       if (s.locked) fail('This event already started.');
       if (s.no.some(x => x.id === me.id)) fail('A host didn\'t approve this one. Reach out to them if that\'s a mistake.');
-      const mine = s.people.find(x => x.id === me.id); if (mine) { delete mine.open; return; }
-      // A host already added this email, so the first phone to use it goes straight in
-      const spot = s.people.find(x => x.open && x.email === me.email); if (spot) { delete spot.open; return { as: spot.id }; }
       if (s.asks.some(x => x.id === me.id)) return;
       if (s.asks.length >= 500 || s.people.length >= 1000) fail('This event is full right now.');
       s.asks.push({ id: me.id, name: me.name, email: me.email, ...(me.dev && { dev: me.dev }) });

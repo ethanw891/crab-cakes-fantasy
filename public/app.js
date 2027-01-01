@@ -64,6 +64,7 @@ function demoCall(op, a = {}, e = ui.ev) {
   const host = () => D.as === 'host' || E.fail('Only a host can do that.');
   if (op === 'as') D.as = a.who;
   else if (op === 'login') D.as = 'host';
+  else if (op === 'back') { const p = s.people.find(x => x.email === String(a.email).toLowerCase()); if (!p) throw Error('That email isn\'t in this pool.'); D.player = { id: p.id, name: p.name, email: p.email, host: false }; }
   else if (op === 'ask') {
     if (!D.player) {
       if (E.key(a.name).length < 2) E.fail('Put in your name.'); if (!Ops.MAIL.test(a.email)) E.fail('Check that email address.');
@@ -120,17 +121,19 @@ const howto = () => { const odd = S ? E.secs(S).filter(e => e.per !== 4) : [];
   <ul class="facts"><li>1st means the best finish <b>in that level</b>, not the whole tourney.</li>${odd.map(e => `<li>${esc(e.name)} has ${e.per} names in a level, so getting 1st right is worth ${e.per}, then one less each spot.</li>`).join('')}<li>If two in a level finish tied, either order counts.</li><li>All your levels add up. Most points wins.</li><li>Tied at the end? Most 1sts right wins, then whoever submitted first.</li></ul></div></section>`; };
 // Asking to play, waiting, or turned down
 const chatBtn = () => R.chat ? `<a class="chat" href="${esc(R.chat.url)}" target="_blank" rel="noopener"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4.500V17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg>Message ${esc(R.chat.who || 'the host')}</a>` : '';
-const joinCard = () => S.mine === 'in' ? `<div class="join" role="status"><h2>You're in, ${esc(me.name)}</h2><p>Picks aren't open yet. Come back to this page to make yours once they are.</p>${chatBtn()}</div>`
-  : S.mine === 'wait' ? `<div class="join" role="status"><h2>You're on the list, ${esc(me.name)}</h2><p>${S.status === 'setup' ? 'A host has to approve you, then you can pick once picks open.' : 'You can pick as soon as a host approves you.'} This page updates by itself.${demo ? ' In this preview, switch to the host at the top and approve yourself.' : ''}</p>${chatBtn()}</div>`
+const backCard = () => `<form class="join" id="backform"><label>The email you signed up with<input id="bmail" type="email" autocomplete="email" maxlength="120" value="${val('bmail', '')}"></label><button class="go big">Let me back in</button>${S.locked ? '' : '<button type="button" class="chat" data-act="backin">I\'m new, sign me up</button>'}</form>`;
+const backBtn = () => '<button type="button" class="chat" data-act="backin" data-on="1">Already in the pool? Get back in</button>';
+const joinCard = () => ui.back ? backCard() : S.mine === 'in' ? `<div class="join" role="status"><h2>You're in, ${esc(me.name)}</h2><p>Picks aren't open yet. Come back to this page to make yours once they are.</p>${chatBtn()}</div>`
+  : S.mine === 'wait' ? `<div class="join" role="status"><h2>You're on the list, ${esc(me.name)}</h2><p>${S.status === 'setup' ? 'A host has to approve you, then you can pick once picks open.' : 'You can pick as soon as a host approves you.'} This page updates by itself.${demo ? ' In this preview, switch to the host at the top and approve yourself.' : ''}</p>${backBtn()}${chatBtn()}</div>`
   : S.mine === 'no' ? `<div class="join"><h2>Not approved for this one</h2><p>Reach out if you think that's a mistake.</p>${chatBtn()}</div>`
-  : `<form class="join" id="askform">${me ? '' : `<label>Your name<input id="jname" autocomplete="name" maxlength="24" value="${val('jname', '')}"></label><label>Email<input id="jmail" type="email" autocomplete="email" maxlength="120" value="${val('jmail', '')}"></label>`}<button class="go big">Ask to play</button><p>${me ? `You'll ask as ${esc(me.name)}. ` : ''}A host approves you, then you make your picks.${S.status === 'setup' ? ' Picks open soon.' : ''}</p>${chatBtn()}</form>`;
+  : `<form class="join" id="askform">${me ? '' : `<label>Your name<input id="jname" autocomplete="name" maxlength="24" value="${val('jname', '')}"></label><label>Email<input id="jmail" type="email" autocomplete="email" maxlength="120" value="${val('jmail', '')}"></label>`}<button class="go big">Ask to play</button><p>${me ? `You'll ask as ${esc(me.name)}. ` : ''}A host approves you, then you make your picks.${S.status === 'setup' ? ' Picks open soon.' : ''}</p>${backBtn()}${chatBtn()}</form>`;
 const pts = n => n + (n === 1 ? ' pt' : ' pts');
 const canPick = () => !!me && (me.host || S.mine === 'in');
 const V = {
   home() {
     const nx = R.list.find(e => e.id === R.main && e.status === 'setup');
     // Not approved yet: just the tourney and the way in
-    if (S?.shut) return `<section class="sun"><div class="wrap hero"><div><h1>${esc(S.event.name)}</h1><p>${esc([when(S.event), S.event.place].filter(Boolean).join(', '))}</p>${S.note ? `<p>${esc(S.note)}</p>` : ''}${S.locked ? '<p>Picks are locked for this one.</p>' : joinCard()}</div>${art({ ...S.event, id: S.id })}</div></section>`;
+    if (S?.shut) return `<section class="sun"><div class="wrap hero"><div><h1>${esc(S.event.name)}</h1><p>${esc([when(S.event), S.event.place].filter(Boolean).join(', '))}</p>${S.note ? `<p>${esc(S.note)}</p>` : ''}${S.locked ? `<p>Picks are locked. Already in the pool? Get back in here.</p>${backCard()}` : joinCard()}</div>${art({ ...S.event, id: S.id })}</div></section>`;
     if (!S) return `<section class="sun"><div class="wrap hero"><div><h1>${nx ? esc(nx.name) : 'Next event coming soon'}</h1>${nx ? `<p>${esc([when(nx), nx.place].filter(Boolean).join(', '))}</p>` : ''}<p>Picks aren't open yet. Check back soon.</p><div class="join">${chatBtn()}</div></div>${art(nx)}</div></section>`;
     const done = E.complete(S, saved()), row = me && S.locked && E.score(S).find(r => r.id === me.id), ask = !S.locked && !canPick();
     const line = S.note ? esc(S.note) : row ? `You're number ${row.rank} of ${S.people.length} with ${row.total} points.` : S.locked ? 'Picks are locked.' : done ? 'Your picks are in. You can change them until it starts.' : '';
@@ -357,6 +360,7 @@ async function savePicks() {
   if (await send('pick', { c }, 'Your picks are in. Good luck')) { ui.pend = {}; render(); }
 }
 const local = {
+  backin: d => { ui.back = !!d.on; },
   sec: d => { ui.sec = d.id; scrollTo(0, 0); },
   open: d => { ui.open = ui.open === d.id ? '' : d.id; }, tab: d => { ui.tab = d.id; ui.open = ''; ui.fold = {}; scrollTo(0, 0); }, fold: d => { ui.fold[d.id] = !!d.on; }, kind: d => { ui.k = d.id; },
   dropRow: d => { ui.rows.rows.splice(d.id, 1); }, tossRows: () => { ui.rows = null; }
@@ -416,7 +420,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const id = e.target.id;
-  if (id === 'askform') { if (await send('ask', me ? {} : { name: $('#jname').value, email: $('#jmail').value.trim() }, 'Request sent')) { forget('jname', 'jmail'); render(); } }
+  if (id === 'backform') { if (await send('back', { email: $('#bmail').value.trim() }, 'Welcome back')) { ui.back = false; forget('bmail'); render(); } }
+  else if (id === 'askform') { if (await send('ask', me ? {} : { name: $('#jname').value, email: $('#jmail').value.trim() }, 'Request sent')) { forget('jname', 'jmail'); render(); } }
   else if (id === 'chatform') { if (await send('chat', { url: $('#curl').value, who: $('#cwho').value }, j => j.chat ? 'Saved. Tap Try it to make sure it opens the right chat' : 'Messenger button removed')) { forget('cwho', 'curl'); render(); } }
   else if (id === 'addform') { if (await send('addPerson', { name: $('#aname').value, email: $('#amail').value.trim() }, 'Added')) { forget('aname', 'amail'); render(); } }
   else if (id === 'loginform') { if (await send(R.setup ? 'claim' : 'login', { name: $('#lname').value, pass: $('#lpass').value, keep: $('#lkeep').checked, key: hostKey }, x => `Welcome, ${x.me.name}`)) { forget('lname'); ui.tab = 'menu'; location.hash = 'host'; } }

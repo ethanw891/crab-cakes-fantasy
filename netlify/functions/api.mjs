@@ -138,10 +138,20 @@ const top = {
       t = randomBytes(32).toString('hex'); dev = sha(t); who = { id: 'p' + randomBytes(8).toString('hex'), name, email };
     }
     const { d, out } = await change(eventKey(e), s => Ops.run(s, { ...who, dev }, 'ask', {}, now) || {});
-    const had = who.id; if (out?.as) who.id = out.as;
+    const had = who.id; if (out?.as) { who.id = out.as; who.name = out.name; }
     if (t) await put('dev:' + dev, who); else if (who.id !== had) await change('dev:' + dev, v => { v.id = who.id; });
     await saveSummary(d);
     return t ? { pl: t, player: who } : {};
+  },
+  // Already approved, but this phone or browser doesn't know them yet: the email they signed up with is enough
+  async back(a, me, now, req, e) {
+    if (me?.host) fail('You\'re a host, so you\'re already in.');
+    const email = text(a.email, 120).toLowerCase(); if (!Ops.MAIL.test(email)) fail('Check that email address.');
+    const p = (await readEvent(e) || fail('That tourney is gone.')).people.find(x => x.email === email);
+    if (!p) fail('That email isn\'t in this pool. Try the one you signed up with, or ask to play.');
+    const t = randomBytes(32).toString('hex'), who = { id: p.id, name: p.name, email };
+    const { d } = await change(eventKey(e), s => { Ops.run(s, who, 'ask', {}, now); });
+    await put('dev:' + sha(t), who); await saveSummary(d); return { pl: t, player: who };
   },
   // The same email always gets the same id, so season points follow a person from event to event
   async addPerson(a, me, now, req, e) {
@@ -262,7 +272,13 @@ export default async req => {
     }
     const ok = id => x.list.some(l => l.id === id && (l.status !== 'setup' || l.id === x.main || me?.host));
     const id = [view, x.main, ...x.list.map(l => l.id)].find(ok);
-    const s = id && await readEvent(id);
+    let s = id && await readEvent(id);
+    // Someone stuck waiting on a second phone whose email is already approved: let them in now
+    const twin = s && dev && pl?.email && !me?.host && !s.people.some(p => p.id === pl.id) && s.people.find(p => p.email === pl.email);
+    if (twin) {
+      await change('dev:' + dev, v => { v.id = twin.id; v.name = twin.name; }); pl = { ...pl, id: twin.id, name: twin.name }; me = as(u);
+      const r = await change(eventKey(id), v => { Ops.run(v, me, 'ask', {}, now); }); s = r.d; await saveSummary(s); x = await readIndex();
+    }
     return say({ ...extra, me, setup: !x.hosts.length, chat: x.chat === undefined ? Ops.CHAT : x.chat, list: Ops.listFor(x.list, me, s), main: x.main, hosts: me?.host ? x.hosts : undefined, event: s ? Ops.view(s, me) : null, now: Date.now() });
   } catch (err) {
     if (err.user) { console.log('turned down:', what, err.message); return say({ error: err.message }, 400); }
